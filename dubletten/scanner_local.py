@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timezone
 
 from .hashing import sha256_file
-from .model import SOURCE_LOCAL, FileEntry, category_for
+from .model import FileEntry, category_for
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".cache", ".venv", "venv", "$RECYCLE.BIN", "System Volume Information"}
 
@@ -40,7 +40,7 @@ def scan_local(
                 entry = _make_entry(full, min_size, only_media)
                 if entry:
                     entries.append(entry)
-    log(f"{len(entries)} Dateien lokal gefunden.")
+    log(f"{len(entries)} Dateien gefunden.")
     return entries
 
 
@@ -59,7 +59,6 @@ def _make_entry(path: str, min_size: int, only_media: bool) -> FileEntry | None:
     if only_media and size == 0:
         return None
     return FileEntry(
-        source=SOURCE_LOCAL,
         path=path,
         ident=path,
         size=size,

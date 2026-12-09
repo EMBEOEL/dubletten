@@ -28,10 +28,10 @@ class KeepRule:
             if preferred:
                 candidates = preferred
         if self.mode == KEEP_OLDEST:
-            return min(candidates, key=lambda e: e.modified)
+            return min(candidates, key=lambda e: (e.modified, -e.size))
         if self.mode == KEEP_LARGEST:
             return max(candidates, key=lambda e: (e.size, e.modified))
-        return max(candidates, key=lambda e: e.modified)
+        return max(candidates, key=lambda e: (e.modified, e.size))
 
 
 def apply_rule(groups, rule: KeepRule) -> dict[int, FileEntry]:

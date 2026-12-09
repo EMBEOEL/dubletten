@@ -13,12 +13,11 @@ from .rules import KEEP_LABELS, KEEP_LARGEST, KEEP_NEWEST, KEEP_OLDEST, KeepRule
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dubletten",
-        description="Findet doppelte Dateien auf dem Rechner und in Google Drive/pCloud.",
+        description="Findet doppelte Dateien in lokalen Ordnern – auch in "
+                    "eingebundenen Cloud-Laufwerken (z. B. pCloud Drive, rclone mount).",
     )
     parser.add_argument("--scan", action="append", default=[],
-                        help="Lokaler Ordner zum Scannen (mehrfach angebbar)")
-    parser.add_argument("--drive", action="store_true", help="Google Drive einbeziehen")
-    parser.add_argument("--pcloud", action="store_true", help="pCloud einbeziehen")
+                        help="Ordner zum Scannen (mehrfach angebbar, auch Cloud-Mounts)")
     parser.add_argument("--keep", choices=[KEEP_NEWEST, KEEP_OLDEST, KEEP_LARGEST],
                         default=KEEP_NEWEST, help="Welche Datei behalten wird")
     parser.add_argument("--prefer-folder", default="",
@@ -30,7 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-size", type=int, default=0,
                         help="Dateien kleiner als diese Bytes überspringen")
     parser.add_argument("--permanent", action="store_true",
-                        help="Endgültig löschen statt Papierkorb/Trash")
+                        help="Endgültig löschen statt Papierkorb")
     parser.add_argument("--delete", action="store_true",
                         help="Gefundene Duplikate tatsächlich löschen "
                              "(ohne dieses Flag: nur anzeigen/Trockenlauf)")
@@ -42,14 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.gui or (not args.scan and not args.drive and not args.pcloud):
+    if args.gui or not args.scan:
         from .gui import run_gui
         return run_gui()
 
     options = ScanOptions(
-        local_roots=args.scan,
-        use_drive=args.drive,
-        use_pcloud=args.pcloud,
+        roots=args.scan,
         only_media=not args.all_types,
         include_hidden=args.include_hidden,
         min_size=args.min_size,
@@ -70,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         for entry in group.entries:
             role = "BEHALTEN" if entry is keeper else "löschen?"
             print(f"  [{role:8s}] {format_size(entry.size)} "
-                  f"{entry.modified:%Y-%m-%d %H:%M} [{entry.source_label}] {entry.path}")
+                  f"{entry.modified:%Y-%m-%d %H:%M} {entry.path}")
     print()
     print(f"{len(groups)} Gruppen, {format_size(total_wasted)} doppelter Speicherplatz.")
 
@@ -112,7 +109,6 @@ def _report(groups, rule: KeepRule) -> dict:
 
 def _entry_json(entry) -> dict:
     return {
-        "source": entry.source,
         "path": entry.path,
         "size": entry.size,
         "modified": entry.modified.isoformat(),

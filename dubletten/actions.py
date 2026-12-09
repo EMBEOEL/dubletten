@@ -18,7 +18,7 @@ def plan_deletion(marked: dict[int, object], permanent: bool, dry_run: bool, log
     verb = "Würde" if dry_run else "Lösche"
     log(f"{verb} {len(planned)} Dateien ({_fmt(total)}) {mode}:")
     for entry in planned:
-        log(f"  [{entry.source_label}] {entry.path}")
+        log(f"  {entry.path}")
     return planned
 
 

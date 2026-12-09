@@ -1,7 +1,8 @@
 # dubletten
 
-Duplikat-Finder für den **gesamten Rechner oder einzelne Ordner** – zusammen mit
-**Google Drive** und **pCloud** in einem einzigen Vergleich.
+Duplikat-Finder für den **gesamten Rechner oder einzelne Ordner** – inklusive
+Ihrer Cloud, sobald diese als Ordner in das System eingebunden ist (z. B.
+pCloud Drive oder ein `rclone mount` von Google Drive).
 
 Erkennt:
 
@@ -11,12 +12,12 @@ Erkennt:
   einen visuellen Vergleich (Perceptual Hash), bei dem Rotation und Skalierung
   keine Rolle spielen.
 
-Vor dem Löschen sehen Sie jede Duplikat-Gruppe mit Pfad, Ort (Lokal / Drive /
-pCloud), Größe und Datum und entscheiden per Klick, was bleibt. Eine Regel
-markiert automatisch vor: **neueste oder älteste Datei behalten** und optional
-**Dateien in einem bevorzugten Ordner**. Standardmäßig wird **nur in den
-Papierkorb bzw. Cloud-Trash** verschoben – nichts geht unwiderruflich verloren,
-es sei denn, Sie wählen ausdrücklich „endgültig löschen“.
+Vor dem Löschen sehen Sie jede Duplikat-Gruppe mit Pfad, Größe und Datum und
+entscheiden per Klick, was bleibt. Eine Regel markiert automatisch vor:
+**neueste oder älteste Datei behalten** und optional **Dateien in einem
+bevorzugten Ordner**. Standardmäßig wird **nur in den Papierkorb** verschoben –
+nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
+„endgültig löschen“.
 
 ## Installation (Linux)
 
@@ -27,6 +28,37 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
+## Cloud einbinden (ohne API-Zugangsdaten in dieser App)
+
+Die App selbst braucht **keine Zugangsdaten**. Ihre Cloud erscheint als
+ordinärer Ordner, den Sie einfach wie jeden anderen Ordner hinzufügen. Zwei
+bewährte Wege:
+
+**pCloud – offizieller Client**
+
+1. Den pCloud-Desktop-Client von <https://www.pcloud.com/download.html>
+   installieren und anmelden.
+2. Der Cloud-Speicher erscheint als Ordner (Standard: `~/pCloudDrive`).
+
+**Google Drive (und auch pCloud) – mit rclone**
+
+1. `sudo apt install rclone`
+2. Einmalig einrichten (Anmeldung im Browser):
+   ```bash
+   rclone config
+   # n → Name: gdrive → Typ: drive → Default-Werte → Browser-Login
+   # (für pCloud: Typ: pcloud)
+   ```
+3. Laufwerk einbinden:
+   ```bash
+   mkdir -p ~/Drive
+   rclone mount gdrive: ~/Drive --vfs-cache-mode writes --daemon
+   ```
+
+Der erste Scan eines eingebundenen Cloud-Ordners lädt die Dateien zum
+Vergleich herunter und kann daher etwas dauern; lokale Ordner sind davon nicht
+betroffen.
+
 ## Start
 
 Grafische Oberfläche (empfohlen):
@@ -35,70 +67,40 @@ Grafische Oberfläche (empfohlen):
 python -m dubletten
 ```
 
+Dann oben die gewünschten Ordner hinzufügen – z. B. `/home/NAME` für den
+gesamten Rechner plus `~/pCloudDrive` oder `~/Drive` für die Cloud.
+
 Kommandozeile (Trockenlauf, zeigt nur an, was gelöscht würde):
 
 ```bash
-python -m dubletten --scan ~/Bilder --scan ~/Dokumente --drive --pcloud --keep newest
+python -m dubletten --scan ~/Bilder --scan ~/pCloudDrive --keep newest
 ```
 
 Tatsächlich löschen (erst nach zusätzlicher Bestätigung):
 
 ```bash
-python -m dubletten --scan ~/Bilder --drive --keep newest --delete
+python -m dubletten --scan ~/Bilder --keep newest --delete
 ```
 
 Wichtige Optionen:
 
 | Option | Bedeutung |
 | --- | --- |
-| `--scan ORDNER` | Lokaler Ordner, mehrfach angebbar |
-| `--drive` / `--pcloud` | Cloud einbeziehen |
+| `--scan ORDNER` | Ordner zum Scannen, mehrfach angebbar (auch Cloud-Mounts) |
 | `--keep newest\|oldest\|largest` | Welche Datei behalten wird |
 | `--prefer-folder TEXT` | Dateien mit diesem Text im Pfad bevorzugt behalten |
 | `--all-types` | Alle Dateitypen (Standard: Bilder, Musik, Dokumente) |
-| `--permanent` | Endgültig löschen statt Papierkorb/Trash |
+| `--include-hidden` | Versteckte Ordner einbeziehen |
+| `--min-size N` | Dateien unter N Bytes überspringen |
+| `--permanent` | Endgültig löschen statt Papierkorb |
 | `--delete` | Ohne dieses Flag wird nichts gelöscht (Trockenlauf) |
 | `--report bericht.json` | Ergebnis als JSON speichern |
 
-## Cloud-Anmeldung (einmalig einrichten)
-
-Die App öffnet beim ersten Cloud-Scan Ihren Browser zur Anmeldung. Damit das
-funktioniert, müssen Sie einmalig **eigene API-Zugangsdaten** erstellen und in
-die Datei `~/.config/dubletten/config.json` eintragen (Vorlage:
-[`config.example.json`](config.example.json)). Alternativ funktionieren die
-Umgebungsvariablen `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-`PCLOUD_CLIENT_ID`, `PCLOUD_CLIENT_SECRET`.
-
-### Google Drive
-
-1. <https://console.cloud.google.com> öffnen und ein Projekt anlegen.
-2. „APIs & Services → Library“: **Google Drive API** aktivieren.
-3. „APIs & Services → OAuth consent screen“: Typ **External**, App-Namen
-   eintragen, Ihre eigene Adresse als Testnutzer hinzufügen.
-4. „Credentials → Create Credentials → **OAuth client ID** → Typ
-   **Desktop app**“.
-5. Client-ID und Client-Secret in `config.json` eintragen
-   (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
-
-### pCloud
-
-1. <https://www.pcloud.com> → Konto → „API“ bzw. direkt
-   <https://docs.pcloud.com/> folgen und eine **App** registrieren.
-2. Als Redirect-URI genau Folgendes eintragen:
-   `http://localhost:53718`
-3. Client-ID und Client-Secret in `config.json` eintragen
-   (`PCLOUD_CLIENT_ID`, `PCLOUD_CLIENT_SECRET`).
-
-Anmelde-Tokens werden lokal unter `~/.config/dubletten/tokens.json` gespeichert
-(Rechte 0600, verlassen Ihren Rechner nicht).
-
 ## Wie Duplikate erkannt werden
 
-1. **Prüfsummen:** Alle Dateien derselben Größe werden gruppiert; innerhalb der
-   Gruppen entscheidet der Inhalt (SHA-256 lokal, MD5 bei Drive,
-   Content-Hash bei pCloud). Dateien verschiedener Quellen werden durch
-   tatsächlichen Inhaltsvergleich bestätigt – es wird nie allein nach Name oder
-   Größe gelöscht.
+1. **Prüfsummen:** Alle Dateien derselben Größe werden gruppiert; innerhalb
+   der Gruppen entscheidet der Inhalt (SHA-256). Es wird nie allein nach Name
+   oder Größe gelöscht.
 2. **Visueller Bildvergleich:** Jedes Bild wird auf 8×8 Graustufen verkleinert
    und als 64-Bit-Hash gespeichert – in vier Rotationen und gespiegelt. So
    finden sich Original und gedrehte Kopie sowie verkleinerte Kopien und
@@ -107,14 +109,14 @@ Anmelde-Tokens werden lokal unter `~/.config/dubletten/tokens.json` gespeichert
 
 ## Hinweise
 
-- pCloud verschiebt gelöschte Dateien in den pCloud-Papierkorb (dort
-  wiederaufladbar); eine per-API „endgültige“ Einzel-Löschung bietet pCloud
-  nicht an.
+- In Cloud-Ordnern wird das Löschen über die eingebundene Anwendung ausgeführt
+  (Papierkorb des Dateisystems bzw. – je nach Client – Papierkorb der Cloud).
 - HEIC/HEIF-Bilder (iPhone) werden nur erkannt, wenn Pillow sie lesen kann
   (`pip install pillow-heif` und in Python `pillow_heif.register_heif_opener()`
   ausführen – optional).
-- Große Cloud-Konten brauchen beim ersten Scan etwas Zeit; danach ist der
-  Abgleich rein lokal.
+- Ein `rclone mount` sollte beim Scannen verbunden bleiben; bricht die
+  Verbindung ab, überspringt die App nicht erreichbare Dateien mit einer
+  Meldung im Verlauf.
 
 ## Entwicklung
 

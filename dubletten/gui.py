@@ -8,8 +8,6 @@ from tkinter import filedialog, messagebox, ttk
 
 from .actions import execute_deletion
 from .app import ScanOptions, ScanSession
-from .cloud_drive import GoogleDriveCloud
-from .cloud_pcloud import PCloudCloud
 from .model import CATEGORY_LABELS, format_size
 from .rules import KEEP_LABELS, KeepRule
 
@@ -21,7 +19,7 @@ class DublettenApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("Dubletten-Finder")
-        root.geometry("1100x760")
+        root.geometry("1050x720")
         self.log_queue: queue.Queue = queue.Queue()
         self.groups = []
         self.marked: dict[int, object] = {}
@@ -34,31 +32,18 @@ class DublettenApp:
         main = ttk.Frame(self.root, padding=8)
         main.pack(fill=tk.BOTH, expand=True)
 
-        sources = ttk.LabelFrame(main, text="1. Suchorte", padding=8)
+        sources = ttk.LabelFrame(main, text="1. Suchorte (auch eingebundene "
+                                 "Cloud-Ordner, z. B. pCloud Drive oder rclone mount)", padding=8)
         sources.pack(fill=tk.X)
 
-        ttk.Label(sources, text="Lokale Ordner:").grid(row=0, column=0, sticky="nw")
+        ttk.Label(sources, text="Ordner:").grid(row=0, column=0, sticky="nw")
         self.path_list = tk.Listbox(sources, height=3, selectmode=tk.SINGLE)
         self.path_list.grid(row=1, column=0, rowspan=3, sticky="nsew", padx=(0, 6))
         ttk.Button(sources, text="Ordner hinzufügen", command=self._add_path)\
             .grid(row=1, column=1, sticky="ew")
         ttk.Button(sources, text="Entfernen", command=self._remove_path)\
             .grid(row=2, column=1, sticky="ew")
-
-        self.drive = GoogleDriveCloud()
-        self.pcloud = PCloudCloud()
-        self.var_drive = tk.BooleanVar()
-        self.var_pcloud = tk.BooleanVar()
-        ttk.Checkbutton(sources, text="Google Drive einbeziehen",
-                        variable=self.var_drive).grid(row=4, column=0, sticky="w")
-        self.drive_status = ttk.Label(sources, text=self._cloud_status(self.drive))
-        self.drive_status.grid(row=4, column=1, sticky="w")
-        ttk.Checkbutton(sources, text="pCloud einbeziehen",
-                        variable=self.var_pcloud).grid(row=5, column=0, sticky="w")
-        self.pcloud_status = ttk.Label(sources, text=self._cloud_status(self.pcloud))
-        self.pcloud_status.grid(row=5, column=1, sticky="w")
-        ttk.Button(sources, text="Anmelden (Drive/pCloud)",
-                   command=self._login_clouds).grid(row=6, column=0, columnspan=2, sticky="w")
+        sources.columnconfigure(0, weight=1)
 
         options = ttk.LabelFrame(main, text="2. Einstellungen", padding=8)
         options.pack(fill=tk.X, pady=6)
@@ -82,7 +67,7 @@ class DublettenApp:
                         variable=self.var_hidden).grid(row=1, column=2, columnspan=2, sticky="w")
         ttk.Checkbutton(options, text="Gedrehte/verkleinerte Bilder erkennen (visueller Vergleich)",
                         variable=self.var_visual).grid(row=2, column=0, columnspan=2, sticky="w")
-        ttk.Checkbutton(options, text="ENDGÜLTIG löschen (sonst Papierkorb/Trash)",
+        ttk.Checkbutton(options, text="ENDGÜLTIG löschen (sonst Papierkorb)",
                         variable=self.var_permanent).grid(row=2, column=2, columnspan=2, sticky="w")
 
         actions = ttk.Frame(main)
@@ -105,20 +90,18 @@ class DublettenApp:
         tree_frame = ttk.Frame(self.paned)
         self.tree = ttk.Treeview(
             tree_frame,
-            columns=("mark", "source", "path", "size", "modified", "category"),
+            columns=("mark", "path", "size", "modified", "category"),
             show="tree headings",
         )
         self.tree.heading("#0", text="Duplikat-Gruppen")
         self.tree.heading("mark", text="Aktion")
-        self.tree.heading("source", text="Ort")
         self.tree.heading("path", text="Pfad")
         self.tree.heading("size", text="Größe")
         self.tree.heading("modified", text="Geändert")
         self.tree.heading("category", text="Typ")
-        self.tree.column("#0", width=90, stretch=False)
+        self.tree.column("#0", width=110, stretch=False)
         self.tree.column("mark", width=100, anchor=tk.CENTER, stretch=False)
-        self.tree.column("source", width=110, stretch=False)
-        self.tree.column("path", width=440)
+        self.tree.column("path", width=500)
         self.tree.column("size", width=90, anchor=tk.E, stretch=False)
         self.tree.column("modified", width=140, anchor=tk.CENTER, stretch=False)
         self.tree.column("category", width=90, stretch=False)
@@ -148,10 +131,6 @@ class DublettenApp:
         self.progress.pack(fill=tk.X)
         self._preview_image = None
 
-    @staticmethod
-    def _cloud_status(cloud) -> str:
-        return "angemeldet" if cloud.connected else "nicht angemeldet"
-
     def _add_path(self):
         path = filedialog.askdirectory(title="Zu durchsuchenden Ordner wählen")
         if path:
@@ -162,24 +141,13 @@ class DublettenApp:
         if selection:
             self.path_list.delete(selection[0])
 
-    def _login_clouds(self):
-        try:
-            if self.var_drive.get() and not self.drive.connected:
-                self.drive.login()
-            if self.var_pcloud.get() and not self.pcloud.connected:
-                self.pcloud.login()
-        except Exception as exc:
-            messagebox.showerror("Anmeldung fehlgeschlagen", str(exc))
-        self.drive_status.config(text=self._cloud_status(self.drive))
-        self.pcloud_status.config(text=self._cloud_status(self.pcloud))
-
     def _start_scan(self):
         roots = list(self.path_list.get(0, tk.END))
-        if not roots and not self.var_drive.get() and not self.var_pcloud.get():
+        if not roots:
             messagebox.showwarning(
                 "Keine Suchorte",
-                "Bitte mindestens einen lokalen Ordner hinzufügen "
-                "oder Google Drive/pCloud auswählen.")
+                "Bitte mindestens einen Ordner hinzufügen – lokale Ordner oder "
+                "eingebundene Cloud-Ordner (pCloud Drive, rclone mount).")
             return
         mode_text = self.keep_combo.get()
         for mode, label in KEEP_LABELS.items():
@@ -187,23 +155,11 @@ class DublettenApp:
                 self.rule.mode = mode
         self.rule.prefer_folder = self.prefer_entry.get()
         options = ScanOptions(
-            local_roots=roots,
-            use_drive=self.var_drive.get(),
-            use_pcloud=self.var_pcloud.get(),
+            roots=roots,
             only_media=self.var_only_media.get(),
             include_hidden=self.var_hidden.get(),
             visual_compare=self.var_visual.get(),
         )
-        if options.use_drive and not self.drive.connected:
-            messagebox.showwarning(
-                "Nicht angemeldet",
-                "Bitte zuerst bei Google Drive anmelden (Button unten links).")
-            return
-        if options.use_pcloud and not self.pcloud.connected:
-            messagebox.showwarning(
-                "Nicht angemeldet",
-                "Bitte zuerst bei pCloud anmelden (Button unten links).")
-            return
         self._set_scanning(True)
         self.progress.config(text="Scan läuft ...")
         threading.Thread(target=self._scan_worker, args=(options,), daemon=True).start()
@@ -271,7 +227,6 @@ class DublettenApp:
                     group_id, tk.END,
                     values=(
                         KEEPER if is_keeper else MARKED,
-                        entry.source_label,
                         entry.path,
                         format_size(entry.size),
                         entry.modified.strftime("%Y-%m-%d %H:%M"),
@@ -304,8 +259,7 @@ class DublettenApp:
         parent = self.tree.parent(item)
         if not parent:
             return
-        group_id = parent
-        group = self._group_by_tree_id(group_id)
+        group = self._group_by_tree_id(parent)
         if group is None:
             return
         values = list(self.tree.item(item, "values"))
@@ -331,7 +285,7 @@ class DublettenApp:
 
     def _entry_for_tree_item(self, group, item):
         values = self.tree.item(item, "values")
-        path = values[2]
+        path = values[1]
         for entry in group.entries:
             if entry.path == path:
                 return entry
@@ -376,11 +330,8 @@ class DublettenApp:
     def _load_preview(self, entry):
         data = None
         try:
-            if entry.source == "local":
-                with open(entry.ident, "rb") as fh:
-                    data = fh.read(5 * 1024 * 1024)
-            elif entry.cloud is not None:
-                data = entry.cloud.fetch_thumbnail(entry)
+            with open(entry.ident, "rb") as fh:
+                data = fh.read(5 * 1024 * 1024)
         except Exception:
             data = None
         self.log_queue.put(("__preview__", (entry, data)))
@@ -407,7 +358,7 @@ class DublettenApp:
             return
         total = format_size(sum(e.size for e in planned))
         permanent = self.var_permanent.get()
-        mode = "ENDGÜLTIG löschen" if permanent else "in den Papierkorb bzw. Cloud-Trash verschieben"
+        mode = "ENDGÜLTIG löschen" if permanent else "in den Papierkorb verschieben"
         if not messagebox.askyesno(
             "Löschen bestätigen",
             f"{len(planned)} Dateien ({total}) {mode}?\n\n"
