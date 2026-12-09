@@ -126,6 +126,43 @@ def test_mismatched_content_not_grouped(tmp_path):
     assert groups == []
 
 
+def test_video_category_and_filter(tmp_path):
+    (tmp_path / "film.mp4").write_bytes(b"v" * 500)
+    (tmp_path / "lied.mp3").write_bytes(b"a" * 500)
+    (tmp_path / "brief.pdf").write_bytes(b"d" * 500)
+
+    from dubletten.scanner_local import scan_local
+    entries = scan_local([str(tmp_path)], log=lambda *a: None,
+                         categories=frozenset({"video"}))
+    assert [e.category for e in entries] == ["video"]
+    assert entries[0].path.endswith("film.mp4")
+
+    all_media = scan_local([str(tmp_path)], log=lambda *a: None,
+                           categories=frozenset({"video", "audio", "doc"}))
+    assert {e.category for e in all_media} == {"video", "audio", "doc"}
+
+
+def test_quick_search_skips_visual_compare(tmp_path):
+    data = make_image((90, 200, 60))
+    (tmp_path / "a.png").write_bytes(data)
+    (tmp_path / "kopie.png").write_bytes(data)
+    (tmp_path / "gedreht.png").write_bytes(make_image((90, 200, 60), rotate=90))
+
+    from dubletten.app import ScanOptions, ScanSession
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=False),
+        log=lambda *a: None,
+    )
+    groups = session.run()
+    assert len(groups) == 1
+    paths = {os.path.basename(e.path) for e in groups[0].entries}
+    assert paths == {"a.png", "kopie.png"}
+    assert all(e.phashes is None for e in groups[0].entries)
+    assert all(e.digest for e in groups[0].entries)
+
+
 def test_keep_rule_newest_oldest_prefer_folder():
     old = entry(path="/alt.jpg", modified=datetime(2020, 1, 1, tzinfo=timezone.utc))
     new = entry(path="/neu.jpg", modified=datetime(2024, 1, 1, tzinfo=timezone.utc))

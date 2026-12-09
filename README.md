@@ -21,6 +21,35 @@ nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
 
 ## Installation (Linux)
 
+Am einfachsten mit dem beiliegenden Skript (installiert Systempakete, weicht
+automatisch auf pip in einer venv aus und richtet einen **Eintrag im
+Anwendungsmenü** ein):
+
+```bash
+./install.sh
+```
+
+Danach erscheint die App als **„Dubletten-Finder"** im Anwendungsmenü (ggf.
+erst nach Ab- und Wiederanmelden). Wichtig: Das geklonte Verzeichnis nicht
+verschieben oder löschen – der Menü-Eintrag zeigt dorthin. Entfernen lässt
+sich der Eintrag mit `rm ~/.local/share/applications/dubletten.desktop`.
+
+Manuell (ohne Skript):
+
+```bash
+sudo apt install python3-tk python3-pil python3-requests python3-send2trash
+python3 -m dubletten
+```
+
+Manuell:
+
+```bash
+sudo apt install python3-tk python3-pil python3-requests python3-send2trash
+python3 -m dubletten
+```
+
+Oder klassisch mit venv:
+
 ```bash
 sudo apt install python3-tk        # Tkinter, falls noch nicht vorhanden
 python3 -m venv venv
@@ -87,14 +116,27 @@ Wichtige Optionen:
 | Option | Bedeutung |
 | --- | --- |
 | `--scan ORDNER` | Ordner zum Scannen, mehrfach angebbar (auch Cloud-Mounts) |
+| `--types LISTE` | Wonach gesucht wird, kommagetrennt: `bilder`, `musik`, `dokumente`, `videos` oder `alle` (Standard: `bilder,musik,dokumente,videos`) |
+| `--quick` | Schnellsuche: nur exakte Duplikate, ohne visuellen Bildvergleich |
 | `--keep newest\|oldest\|largest` | Welche Datei behalten wird |
 | `--prefer-folder TEXT` | Dateien mit diesem Text im Pfad bevorzugt behalten |
-| `--all-types` | Alle Dateitypen (Standard: Bilder, Musik, Dokumente) |
 | `--include-hidden` | Versteckte Ordner einbeziehen |
 | `--min-size N` | Dateien unter N Bytes überspringen |
 | `--permanent` | Endgültig löschen statt Papierkorb |
 | `--delete` | Ohne dieses Flag wird nichts gelöscht (Trockenlauf) |
 | `--report bericht.json` | Ergebnis als JSON speichern |
+
+## Aktualisierung
+
+Die App prüft beim Start selbstständig auf Updates. Ist eine neue Version
+verfügbar, erscheint der Button **„⬇ Update verfügbar – installieren"**; ein
+Klick installiert sie, danach die App neu starten. Der Button
+„Nach Updates suchen" prüft jederzeit von Hand.
+
+Voraussetzung ist, dass die App per `git clone` (oder `install.sh` auf einem
+geklonten Verzeichnis) installiert wurde und `git` installiert ist. Bei lokalen
+uncommitteten Änderungen im App-Ordner wird das Update sicherheitshalber
+abgelehnt.
 
 ## Wie Duplikate erkannt werden
 
@@ -106,6 +148,14 @@ Wichtige Optionen:
    finden sich Original und gedrehte Kopie sowie verkleinerte Kopien und
    Thumbnails derselben Aufnahme wieder. Die Gruppe wird im Fenster zur
    Kontrolle angezeigt; Sie behalten die Kontrolle über jede einzelne Datei.
+
+**Schnellsuche:** Der Haken „Schnellsuche" (CLI: `--quick`) überspringt den
+visuellen Vergleich und findet nur exakte Duplikate über Prüfsummen – deutlich
+schneller, sieht aber gedrehte oder verkleinerte Kopien nicht als Duplikate.
+
+**Dateitypen:** In der GUI wählen Sie per Häkchen, wonach gesucht wird
+(Bilder, Musik, Dokumente, Videos, übrige Typen). In der CLI regelt das
+`--types`, z. B. `--types bilder,videos` oder `--types alle`.
 
 ## Hinweise
 

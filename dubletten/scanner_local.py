@@ -13,8 +13,9 @@ def scan_local(
     roots: list[str],
     log=print,
     min_size: int = 0,
-    only_media: bool = True,
+    categories: frozenset | None = None,
     include_hidden: bool = False,
+    progress=None,
 ) -> list[FileEntry]:
     entries: list[FileEntry] = []
     for root in roots:
@@ -23,7 +24,7 @@ def scan_local(
             log(f"Überspringe (nicht gefunden): {root}")
             continue
         if os.path.isfile(root):
-            entry = _make_entry(root, min_size, only_media)
+            entry = _make_entry(root, min_size, categories)
             if entry:
                 entries.append(entry)
             continue
@@ -37,14 +38,16 @@ def scan_local(
                 full = os.path.join(dirpath, name)
                 if os.path.islink(full):
                     continue
-                entry = _make_entry(full, min_size, only_media)
+                entry = _make_entry(full, min_size, categories)
                 if entry:
                     entries.append(entry)
+                if progress and len(entries) % 250 == 0:
+                    progress("Suche Dateien", len(entries), None)
     log(f"{len(entries)} Dateien gefunden.")
     return entries
 
 
-def _make_entry(path: str, min_size: int, only_media: bool) -> FileEntry | None:
+def _make_entry(path: str, min_size: int, categories: frozenset | None) -> FileEntry | None:
     try:
         stat = os.stat(path)
     except OSError:
@@ -52,11 +55,16 @@ def _make_entry(path: str, min_size: int, only_media: bool) -> FileEntry | None:
     size = stat.st_size
     if size < min_size:
         return None
-    name = os.path.basename(path)
-    category = category_for(name)
-    if only_media and size > 0 and category == "other":
-        return None
-    if only_media and size == 0:
+    category = category_for(os.path.basename(path))
+    if categories is None:
+        return FileEntry(
+            path=path,
+            ident=path,
+            size=size,
+            modified=datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
+            category=category,
+        )
+    if category not in categories or size == 0:
         return None
     return FileEntry(
         path=path,
@@ -67,7 +75,9 @@ def _make_entry(path: str, min_size: int, only_media: bool) -> FileEntry | None:
     )
 
 
-def compute_local_digests(entries: list[FileEntry], log=print) -> None:
+def compute_local_digests(entries: list[FileEntry], log=print, progress=None) -> None:
+    total = len(entries)
+    step = max(1, total // 200)
     for i, entry in enumerate(entries):
         if entry.digest is None:
             try:
@@ -75,6 +85,6 @@ def compute_local_digests(entries: list[FileEntry], log=print) -> None:
                 entry.digest_algo = "sha256"
             except OSError as exc:
                 log(f"Nicht lesbar: {entry.path} ({exc})")
-        if (i + 1) % 200 == 0:
-            log(f"Prüfsummen: {i + 1}/{len(entries)}")
+        if progress and ((i + 1) % step == 0 or i + 1 == total):
+            progress("Prüfsummen berechnen", i + 1, total)
     log("Prüfsummen abgeschlossen.")

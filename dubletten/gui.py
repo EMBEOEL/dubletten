@@ -10,23 +10,33 @@ from .actions import execute_deletion
 from .app import ScanOptions, ScanSession
 from .model import CATEGORY_LABELS, format_size
 from .rules import KEEP_LABELS, KeepRule
+from . import update as updater
 
 MARKED = "x  löschen"
 KEEPER = "behalten"
+
+UPDATE_CHECK = "Nach Updates suchen"
 
 
 class DublettenApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("Dubletten-Finder")
-        root.geometry("1050x720")
+        screen_w = root.winfo_screenwidth()
+        screen_h = root.winfo_screenheight()
+        width = min(1050, screen_w - 60)
+        height = min(700, screen_h - 130)
+        root.geometry(f"{max(width, 820)}x{max(height, 520)}")
+        root.minsize(780, 480)
         self.log_queue: queue.Queue = queue.Queue()
         self.groups = []
         self.marked: dict[int, object] = {}
         self.rule = KeepRule()
         self.scanning = False
+        self.updates_behind = 0
         self._build_ui()
         root.after(100, self._poll_log)
+        root.after(1500, self._startup_update_check)
 
     def _build_ui(self):
         main = ttk.Frame(self.root, padding=8)
@@ -57,18 +67,47 @@ class DublettenApp:
         self.prefer_entry = ttk.Entry(options, width=32)
         self.prefer_entry.grid(row=0, column=3, sticky="w", padx=4)
 
-        self.var_only_media = tk.BooleanVar(value=True)
+        self.var_image = tk.BooleanVar(value=True)
+        self.var_audio = tk.BooleanVar(value=True)
+        self.var_doc = tk.BooleanVar(value=True)
+        self.var_video = tk.BooleanVar(value=True)
+        self.var_other = tk.BooleanVar(value=False)
         self.var_hidden = tk.BooleanVar(value=False)
         self.var_visual = tk.BooleanVar(value=True)
+        self.var_quick = tk.BooleanVar(value=False)
         self.var_permanent = tk.BooleanVar(value=False)
-        ttk.Checkbutton(options, text="Nur Bilder, Musik, Dokumente",
-                        variable=self.var_only_media).grid(row=1, column=0, columnspan=2, sticky="w")
+        self.check_image = ttk.Checkbutton(options, text="Bilder",
+                                           variable=self.var_image)
+        self.check_image.grid(row=1, column=0, sticky="w")
+        ttk.Checkbutton(options, text="Musik", variable=self.var_audio)\
+            .grid(row=1, column=1, sticky="w")
+        ttk.Checkbutton(options, text="Dokumente", variable=self.var_doc)\
+            .grid(row=1, column=2, sticky="w")
+        self.check_video = ttk.Checkbutton(options, text="Videos",
+                                           variable=self.var_video)
+        self.check_video.grid(row=1, column=3, sticky="w")
+        ttk.Checkbutton(options, text="Übrige Dateitypen einbeziehen",
+                        variable=self.var_other)\
+            .grid(row=2, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(options, text="Versteckte Ordner einbeziehen",
-                        variable=self.var_hidden).grid(row=1, column=2, columnspan=2, sticky="w")
-        ttk.Checkbutton(options, text="Gedrehte/verkleinerte Bilder erkennen (visueller Vergleich)",
-                        variable=self.var_visual).grid(row=2, column=0, columnspan=2, sticky="w")
+                        variable=self.var_hidden).grid(row=2, column=2, columnspan=2, sticky="w")
+        self.check_quick = ttk.Checkbutton(
+            options, text="Schnellsuche (nur exakte Duplikate)",
+            variable=self.var_quick, command=self._on_quick_toggle)
+        self.check_quick.grid(row=3, column=0, columnspan=2, sticky="w")
+        self.check_visual = ttk.Checkbutton(
+            options, text="Gedrehte/verkleinerte Bilder erkennen (visueller Vergleich)",
+            variable=self.var_visual)
+        self.check_visual.grid(row=3, column=2, columnspan=2, sticky="w")
         ttk.Checkbutton(options, text="ENDGÜLTIG löschen (sonst Papierkorb)",
-                        variable=self.var_permanent).grid(row=2, column=2, columnspan=2, sticky="w")
+                        variable=self.var_permanent).grid(row=4, column=0, columnspan=2, sticky="w")
+
+    def _on_quick_toggle(self):
+        if self.var_quick.get():
+            self.var_visual.set(False)
+            self.check_visual.config(state=tk.DISABLED)
+        else:
+            self.check_visual.config(state=tk.NORMAL)
 
         actions = ttk.Frame(main)
         actions.pack(fill=tk.X)
@@ -80,9 +119,17 @@ class DublettenApp:
         self.clear_button = ttk.Button(actions, text="Markierungen aufheben",
                                        command=self._clear_marks, state=tk.DISABLED)
         self.clear_button.pack(side=tk.LEFT)
+        self.update_button = ttk.Button(actions, text=UPDATE_CHECK,
+                                        command=self._on_update_button)
+        self.update_button.pack(side=tk.RIGHT)
         self.delete_button = ttk.Button(actions, text="Markierte löschen",
                                         command=self._delete_marked, state=tk.DISABLED)
-        self.delete_button.pack(side=tk.RIGHT)
+        self.delete_button.pack(side=tk.RIGHT, padx=(0, 6))
+
+        self.progress = ttk.Label(main, text="Bereit.")
+        self.progress.pack(fill=tk.X)
+        self.progressbar = ttk.Progressbar(main, mode="determinate", maximum=100)
+        self.progressbar.pack(fill=tk.X, pady=(2, 0))
 
         self.paned = ttk.PanedWindow(main, orient=tk.VERTICAL)
         self.paned.pack(fill=tk.BOTH, expand=True, pady=6)
@@ -119,7 +166,7 @@ class DublettenApp:
         self.preview = ttk.Label(bottom, text="Vorschau", anchor=tk.CENTER)
         self.preview.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
         log_frame = ttk.LabelFrame(bottom, text="Verlauf", padding=4)
-        self.log_text = tk.Text(log_frame, height=8, state=tk.DISABLED, wrap="word")
+        self.log_text = tk.Text(log_frame, height=6, state=tk.DISABLED, wrap="word")
         log_scroll = ttk.Scrollbar(log_frame, command=self.log_text.yview)
         self.log_text.configure(yscrollcommand=log_scroll.set)
         self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -127,8 +174,6 @@ class DublettenApp:
         log_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
         self.paned.add(bottom, weight=2)
 
-        self.progress = ttk.Label(main, text="Bereit.")
-        self.progress.pack(fill=tk.X)
         self._preview_image = None
 
     def _add_path(self):
@@ -154,18 +199,121 @@ class DublettenApp:
             if label == mode_text:
                 self.rule.mode = mode
         self.rule.prefer_folder = self.prefer_entry.get()
+        if self.var_other.get():
+            include_categories = None
+        else:
+            categories = set()
+            if self.var_image.get():
+                categories.add("image")
+            if self.var_audio.get():
+                categories.add("audio")
+            if self.var_doc.get():
+                categories.add("doc")
+            if self.var_video.get():
+                categories.add("video")
+            if not categories:
+                messagebox.showwarning(
+                    "Keine Dateitypen",
+                    "Bitte mindestens einen Dateityp auswählen "
+                    "(oder 'Übrige Dateitypen einbeziehen').")
+                return
+            include_categories = frozenset(categories)
+        visual_compare = self.var_visual.get() and not self.var_quick.get()
         options = ScanOptions(
             roots=roots,
-            only_media=self.var_only_media.get(),
+            include_categories=include_categories,
             include_hidden=self.var_hidden.get(),
-            visual_compare=self.var_visual.get(),
+            visual_compare=visual_compare,
         )
+        if visual_compare:
+            self.progress.config(text="Hinweis: Visueller Bildvergleich kann bei "
+                                 "vielen Bildern dauern. Für einen schnellen Scan "
+                                 "'Schnellsuche' aktivieren.")
         self._set_scanning(True)
         self.progress.config(text="Scan läuft ...")
         threading.Thread(target=self._scan_worker, args=(options,), daemon=True).start()
 
+    def _startup_update_check(self):
+        if updater.is_updatable():
+            threading.Thread(target=self._update_check_worker, daemon=True).start()
+
+    def _on_update_button(self):
+        if self.updates_behind > 0:
+            if messagebox.askyesno(
+                "Update installieren",
+                f"{self.updates_behind} neue Änderung(en) verfügbar. "
+                "Jetzt installieren? Die App sollte danach neu gestartet werden."):
+                self._set_scanning(True)
+                self.update_button.config(state=tk.DISABLED)
+                self.progress.config(text="Update wird installiert ...")
+                threading.Thread(target=self._update_install_worker, daemon=True).start()
+        else:
+            self.update_button.config(state=tk.DISABLED, text="Suche ...")
+            threading.Thread(target=self._update_check_worker, daemon=True).start()
+
+    def _update_check_worker(self):
+        try:
+            info = updater.check_for_updates()
+        except Exception as exc:
+            info = {"error": str(exc)}
+        self.log_queue.put(("__update_check__", info))
+
+    def _update_install_worker(self):
+        try:
+            result = updater.perform_update(
+                log=lambda msg: self.log_queue.put(msg))
+        except Exception as exc:
+            result = {"updated": False, "error": str(exc)}
+        self.log_queue.put(("__update_done__", result))
+
+    def _handle_update_check(self, info):
+        if info is None:
+            self.update_button.config(state=tk.DISABLED, text=UPDATE_CHECK)
+            return
+        if "error" in info:
+            self._append_log(f"Update-Prüfung fehlgeschlagen: {info['error']}")
+            self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
+            return
+        self.updates_behind = info["behind"]
+        if info["behind"] > 0:
+            self.update_button.config(
+                state=tk.NORMAL,
+                text=f"⬇ Update verfügbar ({info['behind']}) – installieren")
+            self.progress.config(
+                text=f"Update verfügbar: Version {info['remote']} ist "
+                     f"{info['behind']} Änderung(en) neuer als {info['current']}.")
+        else:
+            self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
+            if not self.scanning:
+                self.progress.config(text="Bereit. (Version aktuell)")
+        self._set_scanning(self.scanning)
+
+    def _handle_update_done(self, result):
+        self._set_scanning(False)
+        if result.get("updated"):
+            self.updates_behind = 0
+            self.update_button.config(state=tk.DISABLED, text=UPDATE_CHECK)
+            self.progress.config(
+                text=f"Aktualisiert auf {result.get('current')}. "
+                     "Bitte die App neu starten.")
+            messagebox.showinfo(
+                "Update installiert",
+                f"Auf {result.get('current')} aktualisiert.\n\n"
+                "Bitte die App neu starten, damit die neue Version geladen wird.")
+        else:
+            message = result.get("error") or result.get("info") or "Unbekanntes Ergebnis."
+            self.progress.config(text=f"Update: {message}")
+            if result.get("error"):
+                messagebox.showwarning("Update fehlgeschlagen", message)
+            self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
+
     def _scan_worker(self, options: ScanOptions):
-        session = ScanSession(options, log=lambda msg: self.log_queue.put(msg))
+        session = ScanSession(
+            options,
+            log=lambda msg: self.log_queue.put(msg),
+            progress=lambda phase, cur, total:
+                self.log_queue.put(("__progress__", (phase, cur, total))),
+        )
         try:
             groups = session.run()
             self.log_queue.put(("__groups__", groups))
@@ -182,14 +330,22 @@ class DublettenApp:
                     if tag == "__groups__":
                         self._show_results(payload)
                         self._set_scanning(False)
+                        self._progress_reset()
                         self.progress.config(
                             text=f"Fertig: {len(payload)} Duplikat-Gruppen gefunden.")
                     elif tag == "__error__":
                         self._set_scanning(False)
+                        self._progress_reset()
                         self.progress.config(text="Scan fehlgeschlagen, siehe Verlauf.")
                     elif tag == "__preview__":
                         entry, data = payload
                         self._show_preview(entry, data)
+                    elif tag == "__progress__":
+                        self._progress_update(*payload)
+                    elif tag == "__update_check__":
+                        self._handle_update_check(payload)
+                    elif tag == "__update_done__":
+                        self._handle_update_done(payload)
                 else:
                     self._append_log(message)
         except queue.Empty:
@@ -210,6 +366,7 @@ class DublettenApp:
         self.apply_button.config(state=state)
         self.clear_button.config(state=state)
         self.delete_button.config(state=state)
+        self.update_button.config(state=tk.DISABLED if scanning else tk.NORMAL)
 
     def _show_results(self, groups):
         self.groups = groups
@@ -350,6 +507,25 @@ class DublettenApp:
         except Exception:
             self.preview.config(text=f"Keine Vorschau verfügbar\n{entry.path}", image="")
             self._preview_image = None
+
+    def _progress_update(self, phase: str, current, total):
+        if total:
+            self.progressbar.stop()
+            self.progressbar.config(mode="determinate", maximum=total, value=current)
+            self.progress.config(text=f"{phase}: {current} von {total}")
+        else:
+            if str(self.progressbar["mode"]) != "indeterminate":
+                self.progressbar.stop()
+                self.progressbar.config(mode="indeterminate", maximum=100)
+                self.progressbar.start(15)
+            self.progress.config(text=f"{phase} ...")
+
+    def _progress_reset(self):
+        try:
+            self.progressbar.stop()
+        except Exception:
+            pass
+        self.progressbar.config(mode="determinate", maximum=100, value=0)
 
     def _delete_marked(self):
         planned = list(self.marked.values())
