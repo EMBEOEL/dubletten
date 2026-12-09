@@ -34,7 +34,10 @@ class DublettenApp:
         self.rule = KeepRule()
         self.scanning = False
         self.updates_behind = 0
+        self.version = updater.current_commit() or "Entwicklung"
+        root.title(f"Dubletten-Finder · Version {self.version}")
         self._build_ui()
+        self.progress.config(text=f"Bereit. Version {self.version}")
         root.after(100, self._poll_log)
         root.after(1500, self._startup_update_check)
 
@@ -285,20 +288,22 @@ class DublettenApp:
         else:
             self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
             if not self.scanning:
-                self.progress.config(text="Bereit. (Version aktuell)")
+                self.progress.config(text=f"Bereit. Version {self.version}")
         self._set_scanning(self.scanning)
 
     def _handle_update_done(self, result):
         self._set_scanning(False)
         if result.get("updated"):
             self.updates_behind = 0
+            self.version = result.get("current", self.version)
+            self.root.title(f"Dubletten-Finder · Version {self.version}")
             self.update_button.config(state=tk.DISABLED, text=UPDATE_CHECK)
             self.progress.config(
-                text=f"Aktualisiert auf {result.get('current')}. "
+                text=f"Aktualisiert auf Version {self.version}. "
                      "Bitte die App neu starten.")
             messagebox.showinfo(
                 "Update installiert",
-                f"Auf {result.get('current')} aktualisiert.\n\n"
+                f"Auf Version {self.version} aktualisiert.\n\n"
                 "Bitte die App neu starten, damit die neue Version geladen wird.")
         else:
             message = result.get("error") or result.get("info") or "Unbekanntes Ergebnis."

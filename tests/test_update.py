@@ -81,6 +81,17 @@ def test_update_refuses_with_local_changes(tmp_path):
     assert "Lokale Änderungen" in result["error"]
 
 
+def test_current_commit(tmp_path):
+    work, bare = make_repo_with_remote(tmp_path)
+    commit = updater.current_commit(work)
+    assert commit is not None
+    assert len(commit) == 7
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert updater.current_commit(plain) is None
+
+
 def test_check_returns_none_without_git(tmp_path):
     plain = tmp_path / "plain"
     plain.mkdir()
