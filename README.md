@@ -1,8 +1,126 @@
 # dubletten
 
-Duplikat-Finder für den lokalen Rechner und die Cloud (Google Drive, pCloud).
-Findet identische Dateien sowie gedrehte, gespiegelte und verkleinerte Bilder
-(auch Thumbnails) und entfernt Dubletten nach wählbaren Regeln – standardmäßig
-nur in den Papierkorb bzw. Cloud-Trash.
+Duplikat-Finder für den **gesamten Rechner oder einzelne Ordner** – inklusive
+Ihrer Cloud, sobald diese als Ordner in das System eingebunden ist (z. B.
+pCloud Drive oder ein `rclone mount` von Google Drive).
 
-*Entwicklung läuft; die Startanleitung folgt mit dem ersten Release.*
+Erkennt:
+
+- exakt identische Dateien (Bilder, Musik, Dokumente und alle anderen Typen)
+  über Prüfsummen,
+- **gedrehte, gespiegelte oder verkleinerte Bilder** (auch **Thumbnails**) über
+  einen visuellen Vergleich (Perceptual Hash), bei dem Rotation und Skalierung
+  keine Rolle spielen.
+
+Vor dem Löschen sehen Sie jede Duplikat-Gruppe mit Pfad, Größe und Datum und
+entscheiden per Klick, was bleibt. Eine Regel markiert automatisch vor:
+**neueste oder älteste Datei behalten** und optional **Dateien in einem
+bevorzugten Ordner**. Standardmäßig wird **nur in den Papierkorb** verschoben –
+nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
+„endgültig löschen“.
+
+## Installation (Linux)
+
+```bash
+sudo apt install python3-tk        # Tkinter, falls noch nicht vorhanden
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Cloud einbinden (ohne API-Zugangsdaten in dieser App)
+
+Die App selbst braucht **keine Zugangsdaten**. Ihre Cloud erscheint als
+ordinärer Ordner, den Sie einfach wie jeden anderen Ordner hinzufügen. Zwei
+bewährte Wege:
+
+**pCloud – offizieller Client**
+
+1. Den pCloud-Desktop-Client von <https://www.pcloud.com/download.html>
+   installieren und anmelden.
+2. Der Cloud-Speicher erscheint als Ordner (Standard: `~/pCloudDrive`).
+
+**Google Drive (und auch pCloud) – mit rclone**
+
+1. `sudo apt install rclone`
+2. Einmalig einrichten (Anmeldung im Browser):
+   ```bash
+   rclone config
+   # n → Name: gdrive → Typ: drive → Default-Werte → Browser-Login
+   # (für pCloud: Typ: pcloud)
+   ```
+3. Laufwerk einbinden:
+   ```bash
+   mkdir -p ~/Drive
+   rclone mount gdrive: ~/Drive --vfs-cache-mode writes --daemon
+   ```
+
+Der erste Scan eines eingebundenen Cloud-Ordners lädt die Dateien zum
+Vergleich herunter und kann daher etwas dauern; lokale Ordner sind davon nicht
+betroffen.
+
+## Start
+
+Grafische Oberfläche (empfohlen):
+
+```bash
+python -m dubletten
+```
+
+Dann oben die gewünschten Ordner hinzufügen – z. B. `/home/NAME` für den
+gesamten Rechner plus `~/pCloudDrive` oder `~/Drive` für die Cloud.
+
+Kommandozeile (Trockenlauf, zeigt nur an, was gelöscht würde):
+
+```bash
+python -m dubletten --scan ~/Bilder --scan ~/pCloudDrive --keep newest
+```
+
+Tatsächlich löschen (erst nach zusätzlicher Bestätigung):
+
+```bash
+python -m dubletten --scan ~/Bilder --keep newest --delete
+```
+
+Wichtige Optionen:
+
+| Option | Bedeutung |
+| --- | --- |
+| `--scan ORDNER` | Ordner zum Scannen, mehrfach angebbar (auch Cloud-Mounts) |
+| `--keep newest\|oldest\|largest` | Welche Datei behalten wird |
+| `--prefer-folder TEXT` | Dateien mit diesem Text im Pfad bevorzugt behalten |
+| `--all-types` | Alle Dateitypen (Standard: Bilder, Musik, Dokumente) |
+| `--include-hidden` | Versteckte Ordner einbeziehen |
+| `--min-size N` | Dateien unter N Bytes überspringen |
+| `--permanent` | Endgültig löschen statt Papierkorb |
+| `--delete` | Ohne dieses Flag wird nichts gelöscht (Trockenlauf) |
+| `--report bericht.json` | Ergebnis als JSON speichern |
+
+## Wie Duplikate erkannt werden
+
+1. **Prüfsummen:** Alle Dateien derselben Größe werden gruppiert; innerhalb
+   der Gruppen entscheidet der Inhalt (SHA-256). Es wird nie allein nach Name
+   oder Größe gelöscht.
+2. **Visueller Bildvergleich:** Jedes Bild wird auf 8×8 Graustufen verkleinert
+   und als 64-Bit-Hash gespeichert – in vier Rotationen und gespiegelt. So
+   finden sich Original und gedrehte Kopie sowie verkleinerte Kopien und
+   Thumbnails derselben Aufnahme wieder. Die Gruppe wird im Fenster zur
+   Kontrolle angezeigt; Sie behalten die Kontrolle über jede einzelne Datei.
+
+## Hinweise
+
+- In Cloud-Ordnern wird das Löschen über die eingebundene Anwendung ausgeführt
+  (Papierkorb des Dateisystems bzw. – je nach Client – Papierkorb der Cloud).
+- HEIC/HEIF-Bilder (iPhone) werden nur erkannt, wenn Pillow sie lesen kann
+  (`pip install pillow-heif` und in Python `pillow_heif.register_heif_opener()`
+  ausführen – optional).
+- Ein `rclone mount` sollte beim Scannen verbunden bleiben; bricht die
+  Verbindung ab, überspringt die App nicht erreichbare Dateien mit einer
+  Meldung im Verlauf.
+
+## Entwicklung
+
+```bash
+pip install -r requirements.txt
+python -m pytest tests -q
+```
