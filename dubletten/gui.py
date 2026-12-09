@@ -102,13 +102,6 @@ class DublettenApp:
         ttk.Checkbutton(options, text="ENDGÜLTIG löschen (sonst Papierkorb)",
                         variable=self.var_permanent).grid(row=4, column=0, columnspan=2, sticky="w")
 
-    def _on_quick_toggle(self):
-        if self.var_quick.get():
-            self.var_visual.set(False)
-            self.check_visual.config(state=tk.DISABLED)
-        else:
-            self.check_visual.config(state=tk.NORMAL)
-
         actions = ttk.Frame(main)
         actions.pack(fill=tk.X)
         self.scan_button = ttk.Button(actions, text="3. Scan starten", command=self._start_scan)
@@ -175,6 +168,13 @@ class DublettenApp:
         self.paned.add(bottom, weight=2)
 
         self._preview_image = None
+
+    def _on_quick_toggle(self):
+        if self.var_quick.get():
+            self.var_visual.set(False)
+            self.check_visual.config(state=tk.DISABLED)
+        else:
+            self.check_visual.config(state=tk.NORMAL)
 
     def _add_path(self):
         path = filedialog.askdirectory(title="Zu durchsuchenden Ordner wählen")
