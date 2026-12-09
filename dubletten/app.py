@@ -18,9 +18,10 @@ class ScanOptions:
 
 
 class ScanSession:
-    def __init__(self, options: ScanOptions, log=print):
+    def __init__(self, options: ScanOptions, log=print, progress=None):
         self.options = options
         self.log = log
+        self.progress = progress
 
     def run(self) -> list[DuplicateGroup]:
         options = self.options
@@ -33,13 +34,20 @@ class ScanSession:
             min_size=options.min_size,
             only_media=options.only_media,
             include_hidden=options.include_hidden,
+            progress=self._progress,
         )
         if not entries:
             self.log("Keine Dateien gefunden.")
             return []
-        compute_local_digests(entries, log=self.log)
+        compute_local_digests(entries, log=self.log, progress=self._progress)
         self._compute_phashes(entries)
+        if self.progress:
+            self.progress("Duplikate vergleichen", 0, None)
         return build_groups(entries, log=self.log)
+
+    def _progress(self, phase: str, current, total) -> None:
+        if self.progress:
+            self.progress(phase, current, total)
 
     def _compute_phashes(self, entries: list[FileEntry]) -> None:
         if not self.options.visual_compare:
@@ -48,17 +56,18 @@ class ScanSession:
         if not images:
             return
         self.log(f"Bild-Hashes für visuellen Vergleich: {len(images)} Bilder ...")
+        step = max(1, len(images) // 200)
         done = 0
         for entry in images:
             done += 1
-            if done % 100 == 0:
-                self.log(f"Bild-Hashes: {done}/{len(images)}")
             try:
                 from PIL import Image
                 with Image.open(entry.ident) as img:
                     entry.phashes = dhash_variants(img)
             except Exception:
                 continue
+            if (done % step == 0 or done == len(images)) and self.progress:
+                self.progress("Bilder analysieren", done, len(images))
         self.log("Bild-Hashes abgeschlossen.")
 
 

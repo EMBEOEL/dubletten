@@ -15,6 +15,7 @@ def scan_local(
     min_size: int = 0,
     only_media: bool = True,
     include_hidden: bool = False,
+    progress=None,
 ) -> list[FileEntry]:
     entries: list[FileEntry] = []
     for root in roots:
@@ -40,6 +41,8 @@ def scan_local(
                 entry = _make_entry(full, min_size, only_media)
                 if entry:
                     entries.append(entry)
+                if progress and len(entries) % 250 == 0:
+                    progress("Suche Dateien", len(entries), None)
     log(f"{len(entries)} Dateien gefunden.")
     return entries
 
@@ -67,7 +70,9 @@ def _make_entry(path: str, min_size: int, only_media: bool) -> FileEntry | None:
     )
 
 
-def compute_local_digests(entries: list[FileEntry], log=print) -> None:
+def compute_local_digests(entries: list[FileEntry], log=print, progress=None) -> None:
+    total = len(entries)
+    step = max(1, total // 200)
     for i, entry in enumerate(entries):
         if entry.digest is None:
             try:
@@ -75,6 +80,6 @@ def compute_local_digests(entries: list[FileEntry], log=print) -> None:
                 entry.digest_algo = "sha256"
             except OSError as exc:
                 log(f"Nicht lesbar: {entry.path} ({exc})")
-        if (i + 1) % 200 == 0:
-            log(f"Prüfsummen: {i + 1}/{len(entries)}")
+        if progress and ((i + 1) % step == 0 or i + 1 == total):
+            progress("Prüfsummen berechnen", i + 1, total)
     log("Prüfsummen abgeschlossen.")

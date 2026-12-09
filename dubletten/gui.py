@@ -129,6 +129,8 @@ class DublettenApp:
 
         self.progress = ttk.Label(main, text="Bereit.")
         self.progress.pack(fill=tk.X)
+        self.progressbar = ttk.Progressbar(main, mode="determinate", maximum=100)
+        self.progressbar.pack(fill=tk.X, pady=(2, 0))
         self._preview_image = None
 
     def _add_path(self):
@@ -165,7 +167,12 @@ class DublettenApp:
         threading.Thread(target=self._scan_worker, args=(options,), daemon=True).start()
 
     def _scan_worker(self, options: ScanOptions):
-        session = ScanSession(options, log=lambda msg: self.log_queue.put(msg))
+        session = ScanSession(
+            options,
+            log=lambda msg: self.log_queue.put(msg),
+            progress=lambda phase, cur, total:
+                self.log_queue.put(("__progress__", (phase, cur, total))),
+        )
         try:
             groups = session.run()
             self.log_queue.put(("__groups__", groups))
@@ -182,14 +189,18 @@ class DublettenApp:
                     if tag == "__groups__":
                         self._show_results(payload)
                         self._set_scanning(False)
+                        self._progress_reset()
                         self.progress.config(
                             text=f"Fertig: {len(payload)} Duplikat-Gruppen gefunden.")
                     elif tag == "__error__":
                         self._set_scanning(False)
+                        self._progress_reset()
                         self.progress.config(text="Scan fehlgeschlagen, siehe Verlauf.")
                     elif tag == "__preview__":
                         entry, data = payload
                         self._show_preview(entry, data)
+                    elif tag == "__progress__":
+                        self._progress_update(*payload)
                 else:
                     self._append_log(message)
         except queue.Empty:
@@ -350,6 +361,25 @@ class DublettenApp:
         except Exception:
             self.preview.config(text=f"Keine Vorschau verfügbar\n{entry.path}", image="")
             self._preview_image = None
+
+    def _progress_update(self, phase: str, current, total):
+        if total:
+            self.progressbar.stop()
+            self.progressbar.config(mode="determinate", maximum=total, value=current)
+            self.progress.config(text=f"{phase}: {current} von {total}")
+        else:
+            if str(self.progressbar["mode"]) != "indeterminate":
+                self.progressbar.stop()
+                self.progressbar.config(mode="indeterminate", maximum=100)
+                self.progressbar.start(15)
+            self.progress.config(text=f"{phase} ...")
+
+    def _progress_reset(self):
+        try:
+            self.progressbar.stop()
+        except Exception:
+            pass
+        self.progressbar.config(mode="determinate", maximum=100, value=0)
 
     def _delete_marked(self):
         planned = list(self.marked.values())

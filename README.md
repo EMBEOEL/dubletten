@@ -21,11 +21,24 @@ nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
 
 ## Installation (Linux)
 
-Am einfachsten mit dem beiliegenden Skript (installiert Systempakete und
-weicht automatisch auf pip in einer venv aus):
+Am einfachsten mit dem beiliegenden Skript (installiert Systempakete, weicht
+automatisch auf pip in einer venv aus und richtet einen **Eintrag im
+Anwendungsmenü** ein):
 
 ```bash
 ./install.sh
+```
+
+Danach erscheint die App als **„Dubletten-Finder"** im Anwendungsmenü (ggf.
+erst nach Ab- und Wiederanmelden). Wichtig: Das geklonte Verzeichnis nicht
+verschieben oder löschen – der Menü-Eintrag zeigt dorthin. Entfernen lässt
+sich der Eintrag mit `rm ~/.local/share/applications/dubletten.desktop`.
+
+Manuell (ohne Skript):
+
+```bash
+sudo apt install python3-tk python3-pil python3-requests python3-send2trash
+python3 -m dubletten
 ```
 
 Manuell:
