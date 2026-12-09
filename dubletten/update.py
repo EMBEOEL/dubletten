@@ -21,6 +21,14 @@ def is_updatable(repo: Path | None = None) -> bool:
     return (repo / ".git").exists() and shutil.which("git") is not None
 
 
+def current_commit(repo: Path | None = None) -> str | None:
+    repo = repo or REPO_DIR
+    if not is_updatable(repo):
+        return None
+    result = _git(repo, "rev-parse", "--short", "HEAD")
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
 def check_for_updates(repo: Path | None = None) -> dict | None:
     repo = repo or REPO_DIR
     if not is_updatable(repo):
