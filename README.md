@@ -125,6 +125,18 @@ Wichtige Optionen:
 | `--delete` | Ohne dieses Flag wird nichts gelöscht (Trockenlauf) |
 | `--report bericht.json` | Ergebnis als JSON speichern |
 
+## Aktualisierung
+
+Die App prüft beim Start selbstständig auf Updates. Ist eine neue Version
+verfügbar, erscheint der Button **„⬇ Update verfügbar – installieren"**; ein
+Klick installiert sie, danach die App neu starten. Der Button
+„Nach Updates suchen" prüft jederzeit von Hand.
+
+Voraussetzung ist, dass die App per `git clone` (oder `install.sh` auf einem
+geklonten Verzeichnis) installiert wurde und `git` installiert ist. Bei lokalen
+uncommitteten Änderungen im App-Ordner wird das Update sicherheitshalber
+abgelehnt.
+
 ## Wie Duplikate erkannt werden
 
 1. **Prüfsummen:** Alle Dateien derselben Größe werden gruppiert; innerhalb

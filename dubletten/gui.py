@@ -10,9 +10,12 @@ from .actions import execute_deletion
 from .app import ScanOptions, ScanSession
 from .model import CATEGORY_LABELS, format_size
 from .rules import KEEP_LABELS, KeepRule
+from . import update as updater
 
 MARKED = "x  löschen"
 KEEPER = "behalten"
+
+UPDATE_CHECK = "Nach Updates suchen"
 
 
 class DublettenApp:
@@ -25,8 +28,10 @@ class DublettenApp:
         self.marked: dict[int, object] = {}
         self.rule = KeepRule()
         self.scanning = False
+        self.updates_behind = 0
         self._build_ui()
         root.after(100, self._poll_log)
+        root.after(1500, self._startup_update_check)
 
     def _build_ui(self):
         main = ttk.Frame(self.root, padding=8)
@@ -80,9 +85,12 @@ class DublettenApp:
         self.clear_button = ttk.Button(actions, text="Markierungen aufheben",
                                        command=self._clear_marks, state=tk.DISABLED)
         self.clear_button.pack(side=tk.LEFT)
+        self.update_button = ttk.Button(actions, text=UPDATE_CHECK,
+                                        command=self._on_update_button)
+        self.update_button.pack(side=tk.RIGHT)
         self.delete_button = ttk.Button(actions, text="Markierte löschen",
                                         command=self._delete_marked, state=tk.DISABLED)
-        self.delete_button.pack(side=tk.RIGHT)
+        self.delete_button.pack(side=tk.RIGHT, padx=(0, 6))
 
         self.paned = ttk.PanedWindow(main, orient=tk.VERTICAL)
         self.paned.pack(fill=tk.BOTH, expand=True, pady=6)
@@ -166,6 +174,80 @@ class DublettenApp:
         self.progress.config(text="Scan läuft ...")
         threading.Thread(target=self._scan_worker, args=(options,), daemon=True).start()
 
+    def _startup_update_check(self):
+        if updater.is_updatable():
+            threading.Thread(target=self._update_check_worker, daemon=True).start()
+
+    def _on_update_button(self):
+        if self.updates_behind > 0:
+            if messagebox.askyesno(
+                "Update installieren",
+                f"{self.updates_behind} neue Änderung(en) verfügbar. "
+                "Jetzt installieren? Die App sollte danach neu gestartet werden."):
+                self._set_scanning(True)
+                self.update_button.config(state=tk.DISABLED)
+                self.progress.config(text="Update wird installiert ...")
+                threading.Thread(target=self._update_install_worker, daemon=True).start()
+        else:
+            self.update_button.config(state=tk.DISABLED, text="Suche ...")
+            threading.Thread(target=self._update_check_worker, daemon=True).start()
+
+    def _update_check_worker(self):
+        try:
+            info = updater.check_for_updates()
+        except Exception as exc:
+            info = {"error": str(exc)}
+        self.log_queue.put(("__update_check__", info))
+
+    def _update_install_worker(self):
+        try:
+            result = updater.perform_update(
+                log=lambda msg: self.log_queue.put(msg))
+        except Exception as exc:
+            result = {"updated": False, "error": str(exc)}
+        self.log_queue.put(("__update_done__", result))
+
+    def _handle_update_check(self, info):
+        if info is None:
+            self.update_button.config(state=tk.DISABLED, text=UPDATE_CHECK)
+            return
+        if "error" in info:
+            self._append_log(f"Update-Prüfung fehlgeschlagen: {info['error']}")
+            self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
+            return
+        self.updates_behind = info["behind"]
+        if info["behind"] > 0:
+            self.update_button.config(
+                state=tk.NORMAL,
+                text=f"⬇ Update verfügbar ({info['behind']}) – installieren")
+            self.progress.config(
+                text=f"Update verfügbar: Version {info['remote']} ist "
+                     f"{info['behind']} Änderung(en) neuer als {info['current']}.")
+        else:
+            self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
+            if not self.scanning:
+                self.progress.config(text="Bereit. (Version aktuell)")
+        self._set_scanning(self.scanning)
+
+    def _handle_update_done(self, result):
+        self._set_scanning(False)
+        if result.get("updated"):
+            self.updates_behind = 0
+            self.update_button.config(state=tk.DISABLED, text=UPDATE_CHECK)
+            self.progress.config(
+                text=f"Aktualisiert auf {result.get('current')}. "
+                     "Bitte die App neu starten.")
+            messagebox.showinfo(
+                "Update installiert",
+                f"Auf {result.get('current')} aktualisiert.\n\n"
+                "Bitte die App neu starten, damit die neue Version geladen wird.")
+        else:
+            message = result.get("error") or result.get("info") or "Unbekanntes Ergebnis."
+            self.progress.config(text=f"Update: {message}")
+            if result.get("error"):
+                messagebox.showwarning("Update fehlgeschlagen", message)
+            self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
+
     def _scan_worker(self, options: ScanOptions):
         session = ScanSession(
             options,
@@ -201,6 +283,10 @@ class DublettenApp:
                         self._show_preview(entry, data)
                     elif tag == "__progress__":
                         self._progress_update(*payload)
+                    elif tag == "__update_check__":
+                        self._handle_update_check(payload)
+                    elif tag == "__update_done__":
+                        self._handle_update_done(payload)
                 else:
                     self._append_log(message)
         except queue.Empty:
@@ -221,6 +307,7 @@ class DublettenApp:
         self.apply_button.config(state=state)
         self.clear_button.config(state=state)
         self.delete_button.config(state=state)
+        self.update_button.config(state=tk.DISABLED if scanning else tk.NORMAL)
 
     def _show_results(self, groups):
         self.groups = groups
