@@ -22,7 +22,12 @@ class DublettenApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("Dubletten-Finder")
-        root.geometry("1050x720")
+        screen_w = root.winfo_screenwidth()
+        screen_h = root.winfo_screenheight()
+        width = min(1050, screen_w - 60)
+        height = min(700, screen_h - 130)
+        root.geometry(f"{max(width, 820)}x{max(height, 520)}")
+        root.minsize(780, 480)
         self.log_queue: queue.Queue = queue.Queue()
         self.groups = []
         self.marked: dict[int, object] = {}
@@ -121,6 +126,11 @@ class DublettenApp:
                                         command=self._delete_marked, state=tk.DISABLED)
         self.delete_button.pack(side=tk.RIGHT, padx=(0, 6))
 
+        self.progress = ttk.Label(main, text="Bereit.")
+        self.progress.pack(fill=tk.X)
+        self.progressbar = ttk.Progressbar(main, mode="determinate", maximum=100)
+        self.progressbar.pack(fill=tk.X, pady=(2, 0))
+
         self.paned = ttk.PanedWindow(main, orient=tk.VERTICAL)
         self.paned.pack(fill=tk.BOTH, expand=True, pady=6)
 
@@ -156,7 +166,7 @@ class DublettenApp:
         self.preview = ttk.Label(bottom, text="Vorschau", anchor=tk.CENTER)
         self.preview.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
         log_frame = ttk.LabelFrame(bottom, text="Verlauf", padding=4)
-        self.log_text = tk.Text(log_frame, height=8, state=tk.DISABLED, wrap="word")
+        self.log_text = tk.Text(log_frame, height=6, state=tk.DISABLED, wrap="word")
         log_scroll = ttk.Scrollbar(log_frame, command=self.log_text.yview)
         self.log_text.configure(yscrollcommand=log_scroll.set)
         self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -164,10 +174,6 @@ class DublettenApp:
         log_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
         self.paned.add(bottom, weight=2)
 
-        self.progress = ttk.Label(main, text="Bereit.")
-        self.progress.pack(fill=tk.X)
-        self.progressbar = ttk.Progressbar(main, mode="determinate", maximum=100)
-        self.progressbar.pack(fill=tk.X, pady=(2, 0))
         self._preview_image = None
 
     def _add_path(self):
