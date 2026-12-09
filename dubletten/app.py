@@ -11,7 +11,7 @@ from .scanner_local import compute_local_digests, scan_local
 @dataclass
 class ScanOptions:
     roots: list[str] = field(default_factory=list)
-    only_media: bool = True
+    include_categories: frozenset | None = None
     include_hidden: bool = False
     min_size: int = 0
     visual_compare: bool = True
@@ -32,7 +32,7 @@ class ScanSession:
             options.roots,
             log=self.log,
             min_size=options.min_size,
-            only_media=options.only_media,
+            categories=options.include_categories,
             include_hidden=options.include_hidden,
             progress=self._progress,
         )

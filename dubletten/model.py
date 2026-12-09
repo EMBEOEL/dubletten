@@ -11,15 +11,20 @@ AUDIO_EXTS = {
     ".mp3", ".flac", ".wav", ".ogg", ".oga", ".m4a", ".aac", ".wma",
     ".opus", ".aiff", ".aif",
 }
+VIDEO_EXTS = {
+    ".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv", ".flv", ".m4v",
+    ".mpg", ".mpeg", ".ts", ".3gp", ".vob",
+}
 DOC_EXTS = {
     ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt",
     ".ods", ".odp", ".txt", ".rtf", ".md", ".csv", ".epub",
 }
-MEDIA_EXTS = IMAGE_EXTS | AUDIO_EXTS | DOC_EXTS
+MEDIA_EXTS = IMAGE_EXTS | AUDIO_EXTS | VIDEO_EXTS | DOC_EXTS
 
 CATEGORY_LABELS = {
     "image": "Bild",
     "audio": "Musik",
+    "video": "Video",
     "doc": "Dokument",
     "other": "Sonstige",
 }
@@ -31,6 +36,8 @@ def category_for(filename: str) -> str:
         return "image"
     if ext in AUDIO_EXTS:
         return "audio"
+    if ext in VIDEO_EXTS:
+        return "video"
     if ext in DOC_EXTS:
         return "doc"
     return "other"

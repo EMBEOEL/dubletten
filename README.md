@@ -116,9 +116,10 @@ Wichtige Optionen:
 | Option | Bedeutung |
 | --- | --- |
 | `--scan ORDNER` | Ordner zum Scannen, mehrfach angebbar (auch Cloud-Mounts) |
+| `--types LISTE` | Wonach gesucht wird, kommagetrennt: `bilder`, `musik`, `dokumente`, `videos` oder `alle` (Standard: `bilder,musik,dokumente,videos`) |
+| `--quick` | Schnellsuche: nur exakte Duplikate, ohne visuellen Bildvergleich |
 | `--keep newest\|oldest\|largest` | Welche Datei behalten wird |
 | `--prefer-folder TEXT` | Dateien mit diesem Text im Pfad bevorzugt behalten |
-| `--all-types` | Alle Dateitypen (Standard: Bilder, Musik, Dokumente) |
 | `--include-hidden` | Versteckte Ordner einbeziehen |
 | `--min-size N` | Dateien unter N Bytes überspringen |
 | `--permanent` | Endgültig löschen statt Papierkorb |
@@ -147,6 +148,14 @@ abgelehnt.
    finden sich Original und gedrehte Kopie sowie verkleinerte Kopien und
    Thumbnails derselben Aufnahme wieder. Die Gruppe wird im Fenster zur
    Kontrolle angezeigt; Sie behalten die Kontrolle über jede einzelne Datei.
+
+**Schnellsuche:** Der Haken „Schnellsuche" (CLI: `--quick`) überspringt den
+visuellen Vergleich und findet nur exakte Duplikate über Prüfsummen – deutlich
+schneller, sieht aber gedrehte oder verkleinerte Kopien nicht als Duplikate.
+
+**Dateitypen:** In der GUI wählen Sie per Häkchen, wonach gesucht wird
+(Bilder, Musik, Dokumente, Videos, übrige Typen). In der CLI regelt das
+`--types`, z. B. `--types bilder,videos` oder `--types alle`.
 
 ## Hinweise
 

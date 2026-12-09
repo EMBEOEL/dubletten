@@ -62,18 +62,47 @@ class DublettenApp:
         self.prefer_entry = ttk.Entry(options, width=32)
         self.prefer_entry.grid(row=0, column=3, sticky="w", padx=4)
 
-        self.var_only_media = tk.BooleanVar(value=True)
+        self.var_image = tk.BooleanVar(value=True)
+        self.var_audio = tk.BooleanVar(value=True)
+        self.var_doc = tk.BooleanVar(value=True)
+        self.var_video = tk.BooleanVar(value=True)
+        self.var_other = tk.BooleanVar(value=False)
         self.var_hidden = tk.BooleanVar(value=False)
         self.var_visual = tk.BooleanVar(value=True)
+        self.var_quick = tk.BooleanVar(value=False)
         self.var_permanent = tk.BooleanVar(value=False)
-        ttk.Checkbutton(options, text="Nur Bilder, Musik, Dokumente",
-                        variable=self.var_only_media).grid(row=1, column=0, columnspan=2, sticky="w")
+        self.check_image = ttk.Checkbutton(options, text="Bilder",
+                                           variable=self.var_image)
+        self.check_image.grid(row=1, column=0, sticky="w")
+        ttk.Checkbutton(options, text="Musik", variable=self.var_audio)\
+            .grid(row=1, column=1, sticky="w")
+        ttk.Checkbutton(options, text="Dokumente", variable=self.var_doc)\
+            .grid(row=1, column=2, sticky="w")
+        self.check_video = ttk.Checkbutton(options, text="Videos",
+                                           variable=self.var_video)
+        self.check_video.grid(row=1, column=3, sticky="w")
+        ttk.Checkbutton(options, text="Übrige Dateitypen einbeziehen",
+                        variable=self.var_other)\
+            .grid(row=2, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(options, text="Versteckte Ordner einbeziehen",
-                        variable=self.var_hidden).grid(row=1, column=2, columnspan=2, sticky="w")
-        ttk.Checkbutton(options, text="Gedrehte/verkleinerte Bilder erkennen (visueller Vergleich)",
-                        variable=self.var_visual).grid(row=2, column=0, columnspan=2, sticky="w")
+                        variable=self.var_hidden).grid(row=2, column=2, columnspan=2, sticky="w")
+        self.check_quick = ttk.Checkbutton(
+            options, text="Schnellsuche (nur exakte Duplikate)",
+            variable=self.var_quick, command=self._on_quick_toggle)
+        self.check_quick.grid(row=3, column=0, columnspan=2, sticky="w")
+        self.check_visual = ttk.Checkbutton(
+            options, text="Gedrehte/verkleinerte Bilder erkennen (visueller Vergleich)",
+            variable=self.var_visual)
+        self.check_visual.grid(row=3, column=2, columnspan=2, sticky="w")
         ttk.Checkbutton(options, text="ENDGÜLTIG löschen (sonst Papierkorb)",
-                        variable=self.var_permanent).grid(row=2, column=2, columnspan=2, sticky="w")
+                        variable=self.var_permanent).grid(row=4, column=0, columnspan=2, sticky="w")
+
+    def _on_quick_toggle(self):
+        if self.var_quick.get():
+            self.var_visual.set(False)
+            self.check_visual.config(state=tk.DISABLED)
+        else:
+            self.check_visual.config(state=tk.NORMAL)
 
         actions = ttk.Frame(main)
         actions.pack(fill=tk.X)
@@ -164,12 +193,36 @@ class DublettenApp:
             if label == mode_text:
                 self.rule.mode = mode
         self.rule.prefer_folder = self.prefer_entry.get()
+        if self.var_other.get():
+            include_categories = None
+        else:
+            categories = set()
+            if self.var_image.get():
+                categories.add("image")
+            if self.var_audio.get():
+                categories.add("audio")
+            if self.var_doc.get():
+                categories.add("doc")
+            if self.var_video.get():
+                categories.add("video")
+            if not categories:
+                messagebox.showwarning(
+                    "Keine Dateitypen",
+                    "Bitte mindestens einen Dateityp auswählen "
+                    "(oder 'Übrige Dateitypen einbeziehen').")
+                return
+            include_categories = frozenset(categories)
+        visual_compare = self.var_visual.get() and not self.var_quick.get()
         options = ScanOptions(
             roots=roots,
-            only_media=self.var_only_media.get(),
+            include_categories=include_categories,
             include_hidden=self.var_hidden.get(),
-            visual_compare=self.var_visual.get(),
+            visual_compare=visual_compare,
         )
+        if visual_compare:
+            self.progress.config(text="Hinweis: Visueller Bildvergleich kann bei "
+                                 "vielen Bildern dauern. Für einen schnellen Scan "
+                                 "'Schnellsuche' aktivieren.")
         self._set_scanning(True)
         self.progress.config(text="Scan läuft ...")
         threading.Thread(target=self._scan_worker, args=(options,), daemon=True).start()

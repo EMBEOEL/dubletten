@@ -13,7 +13,7 @@ def scan_local(
     roots: list[str],
     log=print,
     min_size: int = 0,
-    only_media: bool = True,
+    categories: frozenset | None = None,
     include_hidden: bool = False,
     progress=None,
 ) -> list[FileEntry]:
@@ -24,7 +24,7 @@ def scan_local(
             log(f"Überspringe (nicht gefunden): {root}")
             continue
         if os.path.isfile(root):
-            entry = _make_entry(root, min_size, only_media)
+            entry = _make_entry(root, min_size, categories)
             if entry:
                 entries.append(entry)
             continue
@@ -38,7 +38,7 @@ def scan_local(
                 full = os.path.join(dirpath, name)
                 if os.path.islink(full):
                     continue
-                entry = _make_entry(full, min_size, only_media)
+                entry = _make_entry(full, min_size, categories)
                 if entry:
                     entries.append(entry)
                 if progress and len(entries) % 250 == 0:
@@ -47,7 +47,7 @@ def scan_local(
     return entries
 
 
-def _make_entry(path: str, min_size: int, only_media: bool) -> FileEntry | None:
+def _make_entry(path: str, min_size: int, categories: frozenset | None) -> FileEntry | None:
     try:
         stat = os.stat(path)
     except OSError:
@@ -55,11 +55,16 @@ def _make_entry(path: str, min_size: int, only_media: bool) -> FileEntry | None:
     size = stat.st_size
     if size < min_size:
         return None
-    name = os.path.basename(path)
-    category = category_for(name)
-    if only_media and size > 0 and category == "other":
-        return None
-    if only_media and size == 0:
+    category = category_for(os.path.basename(path))
+    if categories is None:
+        return FileEntry(
+            path=path,
+            ident=path,
+            size=size,
+            modified=datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
+            category=category,
+        )
+    if category not in categories or size == 0:
         return None
     return FileEntry(
         path=path,

@@ -22,8 +22,11 @@ def build_parser() -> argparse.ArgumentParser:
                         default=KEEP_NEWEST, help="Welche Datei behalten wird")
     parser.add_argument("--prefer-folder", default="",
                         help="Dateien aus diesem Ordner bevorzugt behalten (Text im Pfad)")
-    parser.add_argument("--all-types", action="store_true",
-                        help="Alle Dateitypen prüfen (Standard: Bilder, Musik, Dokumente)")
+    parser.add_argument("--types", default="bilder,musik,dokumente,videos",
+                        help="Kommaliste aus: bilder, musik, dokumente, videos, alle "
+                             "(Standard: bilder,musik,dokumente,videos)")
+    parser.add_argument("--quick", action="store_true",
+                        help="Schnellsuche: nur exakte Duplikate, ohne visuellen Bildvergleich")
     parser.add_argument("--include-hidden", action="store_true",
                         help="Versteckte Ordner einbeziehen")
     parser.add_argument("--min-size", type=int, default=0,
@@ -33,10 +36,36 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--delete", action="store_true",
                         help="Gefundene Duplikate tatsächlich löschen "
                              "(ohne dieses Flag: nur anzeigen/Trockenlauf)")
+    parser.add_argument("--all-types", action="store_true",
+                        help="Alle Dateitypen prüfen (wie --types alle)")
     parser.add_argument("--report", metavar="DATEI",
                         help="Ergebnis als JSON in DATEI schreiben")
     parser.add_argument("--gui", action="store_true", help="Grafische Oberfläche starten")
     return parser
+
+
+TYPE_ALIASES = {
+    "bilder": "image", "image": "image",
+    "musik": "audio", "audio": "audio",
+    "dokumente": "doc", "dokument": "doc", "doc": "doc",
+    "videos": "video", "video": "video",
+}
+
+
+def parse_types(value: str, all_types: bool) -> frozenset | None:
+    if all_types:
+        return None
+    names = [name.strip().lower() for name in value.split(",") if name.strip()]
+    if not names or "alle" in names or "all" in names:
+        return None
+    categories = set()
+    for name in names:
+        if name not in TYPE_ALIASES:
+            raise SystemExit(
+                f"Unbekannter Dateityp '{name}'. Erlaubt: bilder, musik, dokumente, "
+                "videos, alle")
+        categories.add(TYPE_ALIASES[name])
+    return frozenset(categories)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -47,9 +76,10 @@ def main(argv: list[str] | None = None) -> int:
 
     options = ScanOptions(
         roots=args.scan,
-        only_media=not args.all_types,
+        include_categories=parse_types(args.types, args.all_types),
         include_hidden=args.include_hidden,
         min_size=args.min_size,
+        visual_compare=not args.quick,
     )
     session = ScanSession(options, log=lambda msg: print(msg, flush=True))
     groups = session.run()
