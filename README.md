@@ -21,6 +21,22 @@ nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
 
 ## Installation (Linux)
 
+Am einfachsten mit dem beiliegenden Skript (installiert Systempakete und
+weicht automatisch auf pip in einer venv aus):
+
+```bash
+./install.sh
+```
+
+Manuell:
+
+```bash
+sudo apt install python3-tk python3-pil python3-requests python3-send2trash
+python3 -m dubletten
+```
+
+Oder klassisch mit venv:
+
 ```bash
 sudo apt install python3-tk        # Tkinter, falls noch nicht vorhanden
 python3 -m venv venv
