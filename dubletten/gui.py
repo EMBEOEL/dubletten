@@ -364,39 +364,47 @@ class DublettenApp:
         try:
             while True:
                 message = self.log_queue.get_nowait()
-                if isinstance(message, tuple):
-                    tag, payload = message
-                    if tag == "__groups__":
-                        groups, cancelled = payload
-                        self._show_results(groups)
-                        self._set_scanning(False)
-                        self._progress_reset()
-                        if cancelled:
-                            self.progress.config(
-                                text=f"Abgebrochen – {len(groups)} Duplikat-Gruppen "
-                                     "mit den bisher geprüften Dateien.")
-                        else:
-                            self.progress.config(
-                                text=f"Fertig: {len(groups)} Duplikat-Gruppen gefunden.")
-                    elif tag == "__error__":
-                        self._set_scanning(False)
-                        self._progress_reset()
-                        self.progress.config(text="Scan fehlgeschlagen, siehe Verlauf.")
-                    elif tag == "__preview__":
-                        side, entry, kind, data = payload
-                        panel = self.preview_left if side == "left" else self.preview_right
-                        self._show_preview(panel, entry, kind, data)
-                    elif tag == "__progress__":
-                        self._progress_update(*payload)
-                    elif tag == "__update_check__":
-                        self._handle_update_check(payload)
-                    elif tag == "__update_done__":
-                        self._handle_update_done(payload)
-                else:
-                    self._append_log(message)
+                try:
+                    self._handle_message(message)
+                except Exception:
+                    import traceback
+                    self._append_log("Interner Fehler bei der Anzeige: "
+                                     + traceback.format_exc(limit=2))
         except queue.Empty:
             pass
         self.root.after(100, self._poll_log)
+
+    def _handle_message(self, message):
+        if isinstance(message, tuple):
+            tag, payload = message
+            if tag == "__groups__":
+                groups, cancelled = payload
+                self._show_results(groups)
+                self._set_scanning(False)
+                self._progress_reset()
+                if cancelled:
+                    self.progress.config(
+                        text=f"Abgebrochen – {len(groups)} Duplikat-Gruppen "
+                             "mit den bisher geprüften Dateien.")
+                else:
+                    self.progress.config(
+                        text=f"Fertig: {len(groups)} Duplikat-Gruppen gefunden.")
+            elif tag == "__error__":
+                self._set_scanning(False)
+                self._progress_reset()
+                self.progress.config(text="Scan fehlgeschlagen, siehe Verlauf.")
+            elif tag == "__preview__":
+                side, entry, kind, data = payload
+                panel = self.preview_left if side == "left" else self.preview_right
+                self._show_preview(panel, entry, kind, data)
+            elif tag == "__progress__":
+                self._progress_update(*payload)
+            elif tag == "__update_check__":
+                self._handle_update_check(payload)
+            elif tag == "__update_done__":
+                self._handle_update_done(payload)
+        else:
+            self._append_log(message)
 
     def _append_log(self, message: str):
         self.log_text.config(state=tk.NORMAL)
