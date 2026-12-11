@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import os
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
+from . import filecache
 from .grouping import build_groups
-from .hashing import dhash_variants
+from .hashing import dhash_variants, sha256_file
 from .model import DuplicateGroup, FileEntry
-from .scanner_local import ScanCancelled, compute_local_digests, scan_local
+from .scanner_local import ScanCancelled, scan_local
 
 __all__ = ["ScanOptions", "ScanSession", "ScanCancelled", "dhash_variants_bytes"]
+
+HASH_WORKERS = min(8, os.cpu_count() or 4)
 
 
 @dataclass
@@ -49,14 +55,57 @@ class ScanSession:
         if not entries:
             self.log("Keine Dateien gefunden.")
             return []
+        cache = filecache.load()
+        reused = filecache.apply(entries, cache)
+        if reused:
+            self.log(f"Prüfsummen aus dem Cache übernommen: {reused} Dateien.")
+        sizes = Counter(e.size for e in entries)
+        to_hash = [e for e in entries if e.digest is None and sizes[e.size] > 1]
+        unique = len(entries) - len(to_hash) - reused
+        if unique > 0:
+            self.log(f"{unique} Dateien übersprungen (eindeutige Dateigröße, "
+                     "können keine Duplikate sein).")
         try:
-            compute_local_digests(entries, log=self.log, progress=self._progress,
-                                  should_stop=self.should_stop)
+            self._hash_parallel(to_hash)
             self._compute_phashes(entries)
         except ScanCancelled:
             self.cancelled = True
             self.log("Abgebrochen: Werte die bisher geprüften Dateien aus ...")
+        filecache.update(cache, entries)
+        filecache.save(cache)
         return build_groups(entries, log=self.log)
+
+    def _hash_parallel(self, entries: list[FileEntry]) -> None:
+        if not entries:
+            return
+        total = len(entries)
+        self.log(f"Berechne Prüfsummen: {total} Dateien ({HASH_WORKERS} parallel) ...")
+        step = max(1, total // 200)
+        done = 0
+
+        def work(entry: FileEntry):
+            entry.digest = sha256_file(entry.ident)
+            entry.digest_algo = "sha256"
+
+        with ThreadPoolExecutor(max_workers=HASH_WORKERS) as pool:
+            futures = {pool.submit(work, entry): entry for entry in entries}
+            try:
+                for future in as_completed(futures):
+                    entry = futures[future]
+                    try:
+                        future.result()
+                    except OSError as exc:
+                        self.log(f"Nicht lesbar: {entry.path} ({exc})")
+                    done += 1
+                    if self.should_stop and self.should_stop():
+                        raise ScanCancelled
+                    if done % step == 0 or done == total:
+                        self._progress("Prüfsummen berechnen", done, total)
+            except ScanCancelled:
+                for future in futures:
+                    future.cancel()
+                raise
+        self.log("Prüfsummen abgeschlossen.")
 
     def _progress(self, phase: str, current, total) -> None:
         if self.progress:
@@ -68,21 +117,34 @@ class ScanSession:
         images = [e for e in entries if e.is_image and not e.phashes]
         if not images:
             return
-        self.log(f"Bild-Hashes für visuellen Vergleich: {len(images)} Bilder ...")
+        self.log(f"Bild-Hashes für visuellen Vergleich: {len(images)} Bilder "
+                 f"({HASH_WORKERS} parallel) ...")
         step = max(1, len(images) // 200)
         done = 0
-        for entry in images:
-            if self.should_stop and self.should_stop():
-                raise ScanCancelled
-            done += 1
+
+        def work(entry: FileEntry):
+            from PIL import Image
+            with Image.open(entry.ident) as img:
+                return dhash_variants(img)
+
+        with ThreadPoolExecutor(max_workers=HASH_WORKERS) as pool:
+            futures = {pool.submit(work, entry): entry for entry in images}
             try:
-                from PIL import Image
-                with Image.open(entry.ident) as img:
-                    entry.phashes = dhash_variants(img)
-            except Exception:
-                continue
-            if (done % step == 0 or done == len(images)) and self.progress:
-                self.progress("Bilder analysieren", done, len(images))
+                for future in as_completed(futures):
+                    entry = futures[future]
+                    try:
+                        entry.phashes = future.result()
+                    except Exception:
+                        pass
+                    done += 1
+                    if self.should_stop and self.should_stop():
+                        raise ScanCancelled
+                    if done % step == 0 or done == len(images):
+                        self._progress("Bilder analysieren", done, len(images))
+            except ScanCancelled:
+                for future in futures:
+                    future.cancel()
+                raise
         self.log("Bild-Hashes abgeschlossen.")
 
 

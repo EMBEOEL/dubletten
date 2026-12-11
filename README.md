@@ -132,10 +132,13 @@ Wichtige Optionen:
 
 ## Aktualisierung
 
-Die App prüft beim Start selbstständig auf Updates. Ist eine neue Version
-verfügbar, erscheint der Button **„⬇ Update verfügbar – installieren"**; ein
-Klick installiert sie, danach die App neu starten. Der Button
-„Nach Updates suchen" prüft jederzeit von Hand.
+Die App zeigt ihre **Versionsnummer** in der Titelleiste und Statuszeile
+(`Version N` – eine automatisch hochzählende Nummer). Beim Start prüft sie
+selbst auf Updates: Ist eine neue Version verfügbar, erscheint der Button
+**„⬇ Update verfügbar – installieren"**; ein Klick installiert sie, danach
+die App neu starten – die Versionsnummer ist dann höher. Der Button
+„Nach Updates suchen" prüft jederzeit von Hand und meldet auch
+„alles aktuell".
 
 Voraussetzung ist, dass die App per `git clone` (oder `install.sh` auf einem
 geklonten Verzeichnis) installiert wurde und `git` installiert ist. Bei lokalen
@@ -156,6 +159,14 @@ abgelehnt.
 **Schnellsuche:** Der Haken „Schnellsuche" (CLI: `--quick`) überspringt den
 visuellen Vergleich und findet nur exakte Duplikate über Prüfsummen – deutlich
 schneller, sieht aber gedrehte oder verkleinerte Kopien nicht als Duplikate.
+
+**Tempo:** Die Suche wird auf drei Wegen beschleunigt: Dateien mit
+**eindeutiger Dateigröße** werden übersprungen (sie können keine exakten
+Duplikate sein), Prüfsummen und Bild-Hashes werden **parallel** berechnet, und
+Ergebnisse landen in einem **Cache** (`~/.cache/dubletten-cache.json`) – beim
+nächsten Scan werden unveränderte Dateien sofort wiedererkannt statt neu
+gehash't. Der erste Scan liest jede Datei einmal, Wiederholungen gehen
+deutlich schneller.
 
 **Dateitypen:** In der GUI wählen Sie per Häkchen, wonach gesucht wird
 (Bilder, Musik, Dokumente, Videos, übrige Typen). In der CLI regelt das

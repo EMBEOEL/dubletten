@@ -35,13 +35,19 @@ class DublettenApp:
         self.rule = KeepRule()
         self.scanning = False
         self.updates_behind = 0
-        self.version = updater.current_commit() or "Entwicklung"
+        self.version = self._version_text()
         self.cancel_event = threading.Event()
         root.title(f"Dubletten-Finder · Version {self.version}")
         self._build_ui()
         self.progress.config(text=f"Bereit. Version {self.version}")
         root.after(100, self._poll_log)
         root.after(1500, self._startup_update_check)
+
+    def _version_text(self) -> str:
+        number = updater.version_number()
+        if number:
+            return str(number)
+        return updater.current_commit() or "Entwicklung"
 
     def _build_ui(self):
         main = ttk.Frame(self.root, padding=8)
@@ -161,7 +167,7 @@ class DublettenApp:
         self.tree.tag_configure("todelete", foreground="#c62828")
         self.tree.bind("<Double-1>", self._on_double_click)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
-        self.paned.add(tree_frame, weight=3)
+        self.paned.add(tree_frame, weight=2)
 
         bottom = ttk.Frame(self.paned)
         self.preview_left = self._build_preview_panel(bottom, "Auswahl")
@@ -175,7 +181,7 @@ class DublettenApp:
         self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         log_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         log_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
-        self.paned.add(bottom, weight=2)
+        self.paned.add(bottom, weight=3)
 
         self.last_preview_entry = None
 
@@ -186,7 +192,6 @@ class DublettenApp:
         caption = ttk.Label(frame, text="", wraplength=340, justify=tk.LEFT)
         caption.pack(fill=tk.X)
         text = tk.Text(frame, height=4, wrap="word", state=tk.DISABLED)
-        text.pack(fill=tk.BOTH, expand=True)
         return {"frame": frame, "image": image_label, "caption": caption,
                 "text": text, "photo": None}
 
@@ -316,7 +321,7 @@ class DublettenApp:
         self._set_scanning(False)
         if result.get("updated"):
             self.updates_behind = 0
-            self.version = result.get("current", self.version)
+            self.version = self._version_text()
             self.root.title(f"Dubletten-Finder · Version {self.version}")
             self.update_button.config(state=tk.DISABLED, text=UPDATE_CHECK)
             self.progress.config(
@@ -378,9 +383,9 @@ class DublettenApp:
                         self._progress_reset()
                         self.progress.config(text="Scan fehlgeschlagen, siehe Verlauf.")
                     elif tag == "__preview__":
-                        side, entry, data = payload
+                        side, entry, kind, data = payload
                         panel = self.preview_left if side == "left" else self.preview_right
-                        self._show_preview(panel, entry, data)
+                        self._show_preview(panel, entry, kind, data)
                     elif tag == "__progress__":
                         self._progress_update(*payload)
                     elif tag == "__update_check__":
@@ -534,39 +539,54 @@ class DublettenApp:
                          args=(entry, side), daemon=True).start()
 
     def _load_preview(self, entry, side="left"):
-        data = None
-        try:
-            with open(entry.ident, "rb") as fh:
-                data = fh.read(6 * 1024 * 1024)
-        except Exception:
-            data = None
-        self.log_queue.put(("__preview__", (side, entry, data)))
+        kind, payload = "none", None
+        if entry.is_image:
+            try:
+                from PIL import Image
+                with Image.open(entry.ident) as img:
+                    img.thumbnail((480, 480))
+                    buffer = io.BytesIO()
+                    img.convert("RGB").save(buffer, "PNG")
+                    kind, payload = "image", buffer.getvalue()
+            except Exception:
+                kind, payload = "none", None
+        else:
+            try:
+                with open(entry.ident, "rb") as fh:
+                    data = fh.read(64 * 1024)
+                if self._text_excerpt(entry, data) is not None:
+                    kind, payload = "text", data
+            except Exception:
+                kind, payload = "none", None
+        self.log_queue.put(("__preview__", (side, entry, kind, payload)))
 
-    def _show_preview(self, panel, entry, data):
+    def _show_preview(self, panel, entry, kind, data):
         caption = (f"{os.path.basename(entry.path)} · {format_size(entry.size)} · "
                    f"{entry.modified:%Y-%m-%d %H:%M}")
         panel["caption"].config(text=caption)
         self._clear_text(panel)
-        if entry.is_image and data:
+        panel["image"].config(image="", text="")
+        panel["photo"] = None
+        if kind == "image" and data:
             try:
                 from PIL import Image, ImageTk
                 img = Image.open(io.BytesIO(data))
-                img.thumbnail((320, 320))
                 panel["photo"] = ImageTk.PhotoImage(img)
                 panel["image"].config(image=panel["photo"], text="")
                 return
             except Exception:
                 pass
-        text_content = self._text_excerpt(entry, data)
+        text_content = self._text_excerpt(entry, data) if kind == "text" else None
         if text_content is not None:
             panel["image"].config(image="", text="Textvorschau:")
+            panel["text"].pack(fill=tk.BOTH, expand=True)
             panel["text"].config(state=tk.NORMAL)
             panel["text"].delete("1.0", tk.END)
             panel["text"].insert(tk.END, text_content)
             panel["text"].config(state=tk.DISABLED)
             return
         panel["image"].config(image="", text="Keine Bild-/Textvorschau möglich")
-        panel["photo"] = None
+        panel["text"].pack_forget()
 
     @staticmethod
     def _text_excerpt(entry, data):

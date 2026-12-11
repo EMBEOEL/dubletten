@@ -163,7 +163,9 @@ def test_quick_search_skips_visual_compare(tmp_path):
     assert all(e.digest for e in groups[0].entries)
 
 
-def test_session_stop_returns_partial_groups(tmp_path):
+def test_session_stop_returns_partial_groups(tmp_path, monkeypatch):
+    from dubletten import app as app_module
+    monkeypatch.setattr(app_module, "HASH_WORKERS", 1)
     data = make_image((90, 200, 60))
     (tmp_path / "a.png").write_bytes(data)
     (tmp_path / "kopie.png").write_bytes(data)

@@ -81,6 +81,22 @@ def test_update_refuses_with_local_changes(tmp_path):
     assert "Lokale Änderungen" in result["error"]
 
 
+def test_version_number(tmp_path):
+    work, bare = make_repo_with_remote(tmp_path)
+    number = updater.version_number(work)
+    assert isinstance(number, int)
+    assert number >= 1
+
+    push_new_commit(tmp_path, bare)
+    result = updater.perform_update(work, log=lambda *a: None)
+    assert result["updated"]
+    assert updater.version_number(work) == number + 1
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert updater.version_number(plain) is None
+
+
 def test_current_commit(tmp_path):
     work, bare = make_repo_with_remote(tmp_path)
     commit = updater.current_commit(work)
