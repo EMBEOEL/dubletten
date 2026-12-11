@@ -163,6 +163,46 @@ def test_quick_search_skips_visual_compare(tmp_path):
     assert all(e.digest for e in groups[0].entries)
 
 
+def test_session_stop_returns_partial_groups(tmp_path):
+    data = make_image((90, 200, 60))
+    (tmp_path / "a.png").write_bytes(data)
+    (tmp_path / "kopie.png").write_bytes(data)
+    (tmp_path / "z.png").write_bytes(make_image((10, 10, 10)))
+
+    from dubletten.app import ScanOptions, ScanSession
+    calls = {"n": 0}
+
+    def stop():
+        calls["n"] += 1
+        return calls["n"] > 5
+
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)], include_categories=frozenset({"image"})),
+        log=lambda *a: None,
+        should_stop=stop,
+    )
+    groups = session.run()
+    assert session.cancelled
+    assert len(groups) == 1
+    paths = {os.path.basename(e.path) for e in groups[0].entries}
+    assert paths == {"a.png", "kopie.png"}
+
+
+def test_session_stop_during_listing_returns_empty(tmp_path):
+    (tmp_path / "a.png").write_bytes(make_image((90, 200, 60)))
+    (tmp_path / "b.png").write_bytes(make_image((90, 200, 60)))
+
+    from dubletten.app import ScanOptions, ScanSession
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)], include_categories=frozenset({"image"})),
+        log=lambda *a: None,
+        should_stop=lambda: True,
+    )
+    groups = session.run()
+    assert session.cancelled
+    assert groups == []
+
+
 def test_keep_rule_newest_oldest_prefer_folder():
     old = entry(path="/alt.jpg", modified=datetime(2020, 1, 1, tzinfo=timezone.utc))
     new = entry(path="/neu.jpg", modified=datetime(2024, 1, 1, tzinfo=timezone.utc))

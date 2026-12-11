@@ -13,11 +13,15 @@ Erkennt:
   keine Rolle spielen.
 
 Vor dem Löschen sehen Sie jede Duplikat-Gruppe mit Pfad, Größe und Datum und
-entscheiden per Klick, was bleibt. Eine Regel markiert automatisch vor:
+entscheiden per Klick, was bleibt. **Rechts unten erscheint beim Klick auf
+eine Datei eine Vorschau** (Bilder als Thumbnail, Textdateien als Auszug,
+alle anderen mit Dateiinfos) und daneben die zuletzt ausgewählte Datei zum
+direkten Vergleich. Eine Regel markiert automatisch vor:
 **neueste oder älteste Datei behalten** und optional **Dateien in einem
 bevorzugten Ordner**. Standardmäßig wird **nur in den Papierkorb** verschoben –
 nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
-„endgültig löschen“.
+„endgültig löschen“. Längere Scans lassen sich mit **„Scan stoppen“**
+unterbrechen; die bereits gefundenen Duplikate werden angezeigt.
 
 ## Installation (Linux)
 
