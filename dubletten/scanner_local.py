@@ -9,6 +9,10 @@ from .model import FileEntry, category_for
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".cache", ".venv", "venv", "$RECYCLE.BIN", "System Volume Information"}
 
 
+class ScanCancelled(Exception):
+    pass
+
+
 def scan_local(
     roots: list[str],
     log=print,
@@ -16,6 +20,7 @@ def scan_local(
     categories: frozenset | None = None,
     include_hidden: bool = False,
     progress=None,
+    should_stop=None,
 ) -> list[FileEntry]:
     entries: list[FileEntry] = []
     for root in roots:
@@ -41,6 +46,8 @@ def scan_local(
                 entry = _make_entry(full, min_size, categories)
                 if entry:
                     entries.append(entry)
+                if should_stop and should_stop():
+                    raise ScanCancelled
                 if progress and len(entries) % 250 == 0:
                     progress("Suche Dateien", len(entries), None)
     log(f"{len(entries)} Dateien gefunden.")
@@ -75,10 +82,12 @@ def _make_entry(path: str, min_size: int, categories: frozenset | None) -> FileE
     )
 
 
-def compute_local_digests(entries: list[FileEntry], log=print, progress=None) -> None:
+def compute_local_digests(entries: list[FileEntry], log=print, progress=None, should_stop=None) -> None:
     total = len(entries)
     step = max(1, total // 200)
     for i, entry in enumerate(entries):
+        if should_stop and should_stop():
+            raise ScanCancelled
         if entry.digest is None:
             try:
                 entry.digest = sha256_file(entry.ident)
