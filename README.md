@@ -150,10 +150,14 @@ abgelehnt.
 1. **Prüfsummen:** Alle Dateien derselben Größe werden gruppiert; innerhalb
    der Gruppen entscheidet der Inhalt (SHA-256). Es wird nie allein nach Name
    oder Größe gelöscht.
-2. **Visueller Bildvergleich:** Jedes Bild wird auf 8×8 Graustufen verkleinert
-   und als 64-Bit-Hash gespeichert – in vier Rotationen und gespiegelt. So
-   finden sich Original und gedrehte Kopie sowie verkleinerte Kopien und
-   Thumbnails derselben Aufnahme wieder. Die Gruppe wird im Fenster zur
+2. **Visueller Bildvergleich:** Jedes Bild wird erst per Grob-Hash (64 Bit,
+   rotations- und spiegelungsinvariant) vorgeprüft; ein Kandidatenpaar gilt nur
+   dann als Duplikat, wenn auch ein 24×24-Helligkeits-Fingerprint der beiden
+   Bilder übereinstimmt (mittelere Abweichung ≤ 20/255, ebenfalls
+   rotationsinvariant). So werden ähnlich aufgebaute, aber verschiedene
+   Fotos (z. B. Landschaften mit Himmel oben) nicht fälschlich zusammen-
+   gefasst. Gedrehte, gespiegelte und verkleinerte Kopien sowie Thumbnails
+   werden weiterhin erkannt. Die Gruppe wird im Fenster zur
    Kontrolle angezeigt; Sie behalten die Kontrolle über jede einzelne Datei.
 
 **Schnellsuche:** Der Haken „Schnellsuche" (CLI: `--quick`) überspringt den

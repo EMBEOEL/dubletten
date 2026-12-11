@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 
@@ -49,6 +50,11 @@ def apply(entries: list, cache: dict) -> int:
             reused += 1
         if entry.phashes is None and hit.get("phashes"):
             entry.phashes = tuple(hit["phashes"])
+        if "thumb" not in entry.extra and hit.get("thumb"):
+            try:
+                entry.extra["thumb"] = base64.b64decode(hit["thumb"])
+            except Exception:
+                pass
     return reused
 
 
@@ -56,10 +62,12 @@ def update(cache: dict, entries: list) -> None:
     for entry in entries:
         if entry.digest is None and entry.phashes is None:
             continue
+        thumb = entry.extra.get("thumb")
         cache[entry.path] = {
             "size": entry.size,
             "mtime": round(entry.modified.timestamp(), 3),
             "digest": entry.digest,
             "algo": entry.digest_algo,
             "phashes": list(entry.phashes) if entry.phashes else None,
+            "thumb": base64.b64encode(thumb).decode("ascii") if thumb else None,
         }

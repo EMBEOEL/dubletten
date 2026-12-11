@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from . import filecache
 from .grouping import build_groups
-from .hashing import dhash_variants, sha256_file
+from .hashing import dhash_variants, sha256_file, small_thumb
 from .model import DuplicateGroup, FileEntry
 from .scanner_local import ScanCancelled, scan_local
 
@@ -114,33 +114,39 @@ class ScanSession:
     def _compute_phashes(self, entries: list[FileEntry]) -> None:
         if not self.options.visual_compare:
             return
-        images = [e for e in entries if e.is_image and not e.phashes]
-        if not images:
+        targets = [e for e in entries
+                   if e.is_image and (not e.phashes or "thumb" not in e.extra)]
+        if not targets:
             return
-        self.log(f"Bild-Hashes für visuellen Vergleich: {len(images)} Bilder "
+        self.log(f"Bild-Hashes für visuellen Vergleich: {len(targets)} Bilder "
                  f"({HASH_WORKERS} parallel) ...")
-        step = max(1, len(images) // 200)
+        step = max(1, len(targets) // 200)
         done = 0
 
         def work(entry: FileEntry):
             from PIL import Image
             with Image.open(entry.ident) as img:
-                return dhash_variants(img)
+                phashes = dhash_variants(img) if not entry.phashes else None
+                thumb = small_thumb(img)
+            return phashes, thumb
 
         with ThreadPoolExecutor(max_workers=HASH_WORKERS) as pool:
-            futures = {pool.submit(work, entry): entry for entry in images}
+            futures = {pool.submit(work, entry): entry for entry in targets}
             try:
                 for future in as_completed(futures):
                     entry = futures[future]
                     try:
-                        entry.phashes = future.result()
-                    except Exception:
-                        pass
+                        phashes, thumb = future.result()
+                        if phashes:
+                            entry.phashes = phashes
+                        entry.extra["thumb"] = thumb
+                    except Exception as exc:
+                        self.log(f"Bild nicht lesbar: {entry.path} ({exc})")
                     done += 1
                     if self.should_stop and self.should_stop():
                         raise ScanCancelled
-                    if done % step == 0 or done == len(images):
-                        self._progress("Bilder analysieren", done, len(images))
+                    if done % step == 0 or done == len(targets):
+                        self._progress("Bilder analysieren", done, len(targets))
             except ScanCancelled:
                 for future in futures:
                     future.cancel()
