@@ -2,7 +2,7 @@
 set -e
 cd "$(dirname "$0")"
 
-APT_PKGS=(python3-tk python3-pil python3-requests python3-send2trash python3-venv)
+APT_PKGS=(python3-tk python3-pil python3-pil.imagetk python3-requests python3-send2trash python3-venv)
 
 if command -v apt-get >/dev/null 2>&1; then
     if [ "$(id -u)" -eq 0 ]; then
