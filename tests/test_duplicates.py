@@ -205,6 +205,40 @@ def test_session_stop_during_listing_returns_empty(tmp_path):
     assert groups == []
 
 
+def test_visual_match_requires_thumbnail_agreement():
+    phashes = (0b1011001110,) * 4
+    same_thumb = bytes(576)
+    other_thumb = bytes([180]) * 576
+    a = entry(path="/a.jpg", digest=None, algo=None, phashes=phashes,
+              extra={"thumb": same_thumb})
+    b = entry(path="/b.jpg", digest=None, algo=None, phashes=phashes,
+              extra={"thumb": other_thumb})
+
+    from dubletten.grouping import build_groups
+    assert build_groups([a, b], log=lambda *arg: None) == []
+
+    b.extra["thumb"] = same_thumb
+    groups = build_groups([a, b], log=lambda *arg: None)
+    assert len(groups) == 1
+
+
+def test_thumbnail_rotation_invariance():
+    import io
+    from PIL import Image
+    from dubletten.hashing import small_thumb, thumb_distance, thumb_variants
+    original = Image.open(io.BytesIO(make_image((90, 200, 60))))
+    rotated = original.rotate(90, expand=True)
+    t1 = small_thumb(original)
+    t2 = small_thumb(rotated)
+    best = min(thumb_distance(v, t1) for v in thumb_variants(t2))
+    assert best < 5
+
+    unrelated = Image.open(io.BytesIO(make_image((5, 5, 5))))
+    t3 = small_thumb(unrelated)
+    worst = min(thumb_distance(v, t1) for v in thumb_variants(t3))
+    assert worst > 20
+
+
 def test_keep_rule_newest_oldest_prefer_folder():
     old = entry(path="/alt.jpg", modified=datetime(2020, 1, 1, tzinfo=timezone.utc))
     new = entry(path="/neu.jpg", modified=datetime(2024, 1, 1, tzinfo=timezone.utc))

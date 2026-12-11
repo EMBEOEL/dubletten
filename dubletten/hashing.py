@@ -71,3 +71,36 @@ def min_hamming(variants_a: tuple[int, ...], variants_b: tuple[int, ...]) -> int
 PHASH_BANDS = 4
 PHASH_BITS = 64
 PHASH_BAND_BITS = PHASH_BITS // PHASH_BANDS
+
+THUMB_SIZE = 24
+
+
+def small_thumb(image) -> bytes:
+    from PIL import Image
+    img = image.convert("L").resize((THUMB_SIZE, THUMB_SIZE), Image.LANCZOS)
+    return bytes(img.tobytes())
+
+
+def _thumb_maps(size: int = THUMB_SIZE) -> list[list[int]]:
+    rot90 = [c * size + (size - 1 - r) for r in range(size) for c in range(size)]
+    rot180 = [(size - 1 - r) * size + (size - 1 - c) for r in range(size) for c in range(size)]
+    rot270 = [(size - 1 - c) * size + r for r in range(size) for c in range(size)]
+    flip = [r * size + (size - 1 - c) for r in range(size) for c in range(size)]
+    maps = [list(range(size * size)), rot90, rot180, rot270]
+    maps += [[flip[i] for i in m] for m in (list(range(size * size)), rot90, rot180, rot270)]
+    return maps
+
+
+_THUMB_MAPS = None
+
+
+def thumb_variants(thumb: bytes) -> list[bytes]:
+    global _THUMB_MAPS
+    if _THUMB_MAPS is None:
+        _THUMB_MAPS = _thumb_maps()
+    return [bytes(thumb[i] for i in m) for m in _THUMB_MAPS]
+
+
+def thumb_distance(a: bytes, b: bytes) -> float:
+    total = sum(abs(x - y) for x, y in zip(a, b))
+    return total / max(len(a), 1)

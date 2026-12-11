@@ -25,9 +25,9 @@ class DublettenApp:
         root.title("Dubletten-Finder")
         screen_w = root.winfo_screenwidth()
         screen_h = root.winfo_screenheight()
-        width = min(1050, screen_w - 60)
-        height = min(700, screen_h - 130)
-        root.geometry(f"{max(width, 820)}x{max(height, 520)}")
+        width = max(900, screen_w - 60)
+        height = max(560, screen_h - 110)
+        root.geometry(f"{width}x{height}")
         root.minsize(780, 480)
         self.log_queue: queue.Queue = queue.Queue()
         self.groups = []
@@ -192,8 +192,42 @@ class DublettenApp:
         caption = ttk.Label(frame, text="", wraplength=340, justify=tk.LEFT)
         caption.pack(fill=tk.X)
         text = tk.Text(frame, height=4, wrap="word", state=tk.DISABLED)
-        return {"frame": frame, "image": image_label, "caption": caption,
-                "text": text, "photo": None}
+        panel = {"frame": frame, "image": image_label, "caption": caption,
+                 "text": text, "photo": None, "pil": None, "fit_job": None}
+        image_label.bind("<Configure>",
+                         lambda _event, p=panel: self._schedule_fit(p))
+        return panel
+
+    def _schedule_fit(self, panel):
+        if panel.get("fit_job"):
+            try:
+                self.root.after_cancel(panel["fit_job"])
+            except Exception:
+                pass
+        panel["fit_job"] = self.root.after(120, self._fit_image, panel)
+
+    def _fit_image(self, panel):
+        panel["fit_job"] = None
+        pil_image = panel.get("pil")
+        if pil_image is None:
+            return
+        label = panel["image"]
+        width = label.winfo_width()
+        height = label.winfo_height()
+        if width < 40 or height < 40:
+            return
+        img = pil_image.copy()
+        img.thumbnail((width - 8, height - 8))
+        try:
+            from PIL import ImageTk
+            panel["photo"] = ImageTk.PhotoImage(img)
+        except Exception:
+            import base64
+            buffer = io.BytesIO()
+            img.save(buffer, "PNG")
+            panel["photo"] = tk.PhotoImage(
+                data=base64.b64encode(buffer.getvalue()).decode("ascii"))
+        label.config(image=panel["photo"], text="")
 
     def _on_quick_toggle(self):
         if self.var_quick.get():
@@ -552,7 +586,7 @@ class DublettenApp:
             try:
                 from PIL import Image
                 with Image.open(entry.ident) as img:
-                    img.thumbnail((480, 480))
+                    img.thumbnail((1000, 1000))
                     buffer = io.BytesIO()
                     img.convert("RGB").save(buffer, "PNG")
                     kind, payload = "image", buffer.getvalue()
@@ -575,14 +609,14 @@ class DublettenApp:
                    f"{entry.modified:%Y-%m-%d %H:%M}")
         panel["caption"].config(text=caption)
         self._clear_text(panel)
-        panel["image"].config(image="", text="")
+        panel["pil"] = None
         panel["photo"] = None
+        panel["image"].config(image="", text="")
         if kind == "image" and data:
             try:
-                from PIL import Image, ImageTk
-                img = Image.open(io.BytesIO(data))
-                panel["photo"] = ImageTk.PhotoImage(img)
-                panel["image"].config(image=panel["photo"], text="")
+                from PIL import Image
+                panel["pil"] = Image.open(io.BytesIO(data))
+                self._fit_image(panel)
                 return
             except Exception:
                 pass
