@@ -556,8 +556,10 @@ class DublettenApp:
                     buffer = io.BytesIO()
                     img.convert("RGB").save(buffer, "PNG")
                     kind, payload = "image", buffer.getvalue()
-            except Exception:
+            except Exception as exc:
                 kind, payload = "none", None
+                self.log_queue.put(f"Vorschau fehlgeschlagen "
+                                   f"({os.path.basename(entry.path)}): {exc}")
         else:
             try:
                 with open(entry.ident, "rb") as fh:
@@ -580,6 +582,13 @@ class DublettenApp:
                 from PIL import Image, ImageTk
                 img = Image.open(io.BytesIO(data))
                 panel["photo"] = ImageTk.PhotoImage(img)
+                panel["image"].config(image=panel["photo"], text="")
+                return
+            except Exception:
+                pass
+            try:
+                import base64
+                panel["photo"] = tk.PhotoImage(data=base64.b64encode(data).decode("ascii"))
                 panel["image"].config(image=panel["photo"], text="")
                 return
             except Exception:
