@@ -15,6 +15,7 @@ from . import update as updater
 
 MARKED = "x  löschen"
 KEEPER = "behalten"
+KEEP_MANUAL = "behalten (manuell)"
 
 UPDATE_CHECK = "Nach Updates suchen"
 
@@ -35,6 +36,7 @@ class DublettenApp:
         self.rule = KeepRule()
         self.scanning = False
         self.updates_behind = 0
+        self.manual = {}
         self.version = self._version_text()
         self.cancel_event = threading.Event()
         root.title(f"Dubletten-Finder · Version {self.version}")
@@ -165,8 +167,10 @@ class DublettenApp:
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.tag_configure("keeper", foreground="#1a7f37")
         self.tree.tag_configure("todelete", foreground="#c62828")
+        self.tree.tag_configure("forced", foreground="#1565c0")
         self.tree.bind("<Double-1>", self._on_double_click)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
+        self.tree.bind("<Button-3>", self._show_context_menu)
         self.paned.add(tree_frame, weight=2)
 
         bottom = ttk.Frame(self.paned)
@@ -464,27 +468,90 @@ class DublettenApp:
         self.tree.delete(*self.tree.get_children())
         self.marked = {}
         for number, group in enumerate(groups, 1):
+            keeper = self.rule.keeper(group.entries)
+            manual_count = sum(1 for e in group.entries if self.manual.get(id(e)))
             label = (f"Gruppe {number} · {len(group.entries)} Dateien · "
                      f"{format_size(group.wasted_size)} doppelt"
-                     + ("" if group.verified else " · (unverifiziert)"))
+                     + ("" if group.verified else " · (unverifiziert)")
+                     + (f" · manuell korrigiert ({manual_count})" if manual_count else ""))
             group_id = self.tree.insert("", tk.END, open=True, text=label)
-            keeper = self.rule.keeper(group.entries)
+            delete_ids = {id(e) for e in group.entries
+                          if self._effective_state(group, e) == "delete"}
+            if len(delete_ids) == len(group.entries) and id(keeper) in delete_ids:
+                delete_ids.discard(id(keeper))
             for entry in group.entries:
-                is_keeper = entry is keeper
+                if id(entry) in delete_ids:
+                    text, tag = MARKED, "todelete"
+                    self.marked[id(entry)] = entry
+                elif self.manual.get(id(entry)) == "keep":
+                    text, tag = KEEP_MANUAL, "forced"
+                else:
+                    text, tag = KEEPER, "keeper"
                 self.tree.insert(
                     group_id, tk.END,
                     values=(
-                        KEEPER if is_keeper else MARKED,
+                        text,
                         entry.path,
                         format_size(entry.size),
                         entry.modified.strftime("%Y-%m-%d %H:%M"),
                         CATEGORY_LABELS.get(entry.category, entry.category),
                     ),
-                    tags=("keeper",) if is_keeper else ("todelete",),
+                    tags=(tag,),
                 )
-                if not is_keeper:
-                    self.marked[id(entry)] = entry
         self._set_scanning(False)
+
+    def _effective_state(self, group, entry) -> str:
+        state = self.manual.get(id(entry))
+        if state in ("keep", "delete"):
+            return state
+        return "keep" if entry is self.rule.keeper(group.entries) else "delete"
+
+    def _set_manual(self, entry, state):
+        if state is None:
+            self.manual.pop(id(entry), None)
+        else:
+            self.manual[id(entry)] = state
+        self._show_results(self.groups)
+
+    def _set_group_manual(self, group, state):
+        for entry in group.entries:
+            if state is None:
+                self.manual.pop(id(entry), None)
+            else:
+                self.manual[id(entry)] = state
+        self._show_results(self.groups)
+
+    def _show_context_menu(self, event):
+        item = self.tree.identify_row(event.y)
+        if not item:
+            return
+        self.tree.selection_set(item)
+        self.tree.focus(item)
+        parent = self.tree.parent(item)
+        menu = tk.Menu(self.root, tearoff=0)
+        if parent:
+            group = self._group_by_tree_id(parent)
+            entry = self._entry_for_tree_item(group, item) if group else None
+            if entry is None:
+                return
+            menu.add_command(label="Manuell behalten (kein Duplikat)",
+                             command=lambda: self._set_manual(entry, "keep"))
+            menu.add_command(label="Manuell löschen",
+                             command=lambda: self._set_manual(entry, "delete"))
+            menu.add_command(label="Automatik (Regel)",
+                             command=lambda: self._set_manual(entry, None))
+        else:
+            group = self._group_by_tree_id(item)
+            if group is None:
+                return
+            menu.add_command(label="Ganze Gruppe behalten (auflösen)",
+                             command=lambda: self._set_group_manual(group, "keep"))
+            menu.add_command(label="Gruppe: Automatik zurücksetzen",
+                             command=lambda: self._set_group_manual(group, None))
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
 
     def _apply_rule(self):
         for label, mode in KEEP_LABELS.items():
@@ -494,13 +561,9 @@ class DublettenApp:
         self._show_results(self.groups)
 
     def _clear_marks(self):
+        self.manual = {}
         self.marked = {}
-        for group_id in self.tree.get_children():
-            for child in self.tree.get_children(group_id):
-                values = list(self.tree.item(child, "values"))
-                values[0] = KEEPER
-                self.tree.item(child, values=values, tags=("keeper",))
-        self._set_scanning(self.scanning)
+        self._show_results(self.groups)
 
     def _on_double_click(self, event):
         item = self.tree.focus()
@@ -510,20 +573,11 @@ class DublettenApp:
         group = self._group_by_tree_id(parent)
         if group is None:
             return
-        values = list(self.tree.item(item, "values"))
         entry = self._entry_for_tree_item(group, item)
         if entry is None:
             return
-        if values[0] == MARKED:
-            values[0] = KEEPER
-            self.tree.item(item, values=values, tags=("keeper",))
-            self.marked.pop(id(entry), None)
-            self._mark_keeper_entry(group, entry, to_delete=True)
-        else:
-            values[0] = MARKED
-            self.tree.item(item, values=values, tags=("todelete",))
-            self.marked[id(entry)] = entry
-            self._mark_keeper_entry(group, entry, to_delete=False)
+        current = self._effective_state(group, entry)
+        self._set_manual(entry, "keep" if current == "delete" else "delete")
 
     def _group_by_tree_id(self, group_id):
         index = self.tree.index(group_id)
@@ -538,29 +592,6 @@ class DublettenApp:
             if entry.path == path:
                 return entry
         return None
-
-    def _mark_keeper_entry(self, group, changed_entry, to_delete: bool):
-        group_id = None
-        for gid in self.tree.get_children():
-            if self.tree.index(gid) == self.groups.index(group):
-                group_id = gid
-                break
-        if group_id is None:
-            return
-        keeper = changed_entry if not to_delete else None
-        if to_delete:
-            remaining = [e for e in group.entries if e is not changed_entry]
-            if remaining:
-                keeper = min(remaining, key=lambda e: e.modified)
-        if keeper is None:
-            return
-        for child in self.tree.get_children(group_id):
-            values = list(self.tree.item(child, "values"))
-            entry = self._entry_for_tree_item(group, child)
-            if entry is keeper:
-                values[0] = KEEPER
-                self.tree.item(child, values=values, tags=("keeper",))
-                self.marked.pop(id(entry), None)
 
     def _on_select(self, _event):
         item = self.tree.focus()
@@ -713,6 +744,7 @@ class DublettenApp:
             self.log_queue.put(("__error__", None))
 
     def _rescan_after_delete(self):
+        self.manual = {}
         remaining = []
         for group in self.groups:
             kept = [e for e in group.entries if id(e) not in self.marked]
