@@ -115,7 +115,7 @@ def build_groups(
             continue
         group_entries = [entries[i] for i in sorted(members, key=lambda i: -entries[i].size)]
         verified = not any(
-            e.digest is None and e.size > 0 for e in group_entries
+            e.digest is None and not e.phashes and e.size > 0 for e in group_entries
         )
         groups.append(DuplicateGroup(entries=group_entries, verified=verified))
     groups.sort(key=lambda g: -g.wasted_size)

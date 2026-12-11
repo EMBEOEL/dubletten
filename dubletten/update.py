@@ -29,6 +29,19 @@ def current_commit(repo: Path | None = None) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def version_number(repo: Path | None = None) -> int | None:
+    repo = repo or REPO_DIR
+    if not is_updatable(repo):
+        return None
+    result = _git(repo, "rev-list", "--count", "HEAD")
+    if result.returncode != 0:
+        return None
+    try:
+        return int(result.stdout.strip())
+    except ValueError:
+        return None
+
+
 def check_for_updates(repo: Path | None = None) -> dict | None:
     repo = repo or REPO_DIR
     if not is_updatable(repo):
