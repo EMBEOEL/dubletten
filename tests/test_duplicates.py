@@ -275,6 +275,42 @@ def test_thumbnail_rotation_invariance():
     assert worst > 20
 
 
+def test_reframed_shot_is_not_a_duplicate_but_copies_are():
+    import io
+    from PIL import Image, ImageFilter
+    from dubletten.grouping import build_groups
+    from dubletten.hashing import color_hist, dhash_variants, small_thumb
+
+    W, H = 400, 300
+    img = Image.new("RGB", (W, H))
+    px = img.load()
+    for y in range(H):
+        for x in range(W):
+            px[x, y] = (180 + x // 4, 170 + y // 5, 160)
+    for cx, cy, r in [(130, 150, 15), (260, 100, 10)]:
+        for y in range(max(0, cy - r), min(H, cy + r)):
+            for x in range(max(0, cx - r), min(W, cx + r)):
+                if (x - cx) ** 2 + (y - cy) ** 2 < r * r:
+                    px[x, y] = (40, 35, 30)
+    img = img.filter(ImageFilter.GaussianBlur(1))
+
+    def mk(path, im):
+        return entry(path=path, digest=None, algo=None,
+                     phashes=dhash_variants(im),
+                     extra={"thumb": small_thumb(im), "chist": color_hist(im)})
+
+    resized_copy = img.resize((W // 2, H // 2)).resize((W, H))
+    reframed = img.crop((40, 30, W - 40, H - 30)).resize((W, H))
+
+    a = mk("/a.jpg", img)
+    copy = mk("/copy.jpg", resized_copy)
+    other = mk("/other.jpg", reframed)
+
+    groups = build_groups([a, copy, other], log=lambda *arg: None)
+    assert len(groups) == 1
+    assert {e.path for e in groups[0].entries} == {"/a.jpg", "/copy.jpg"}
+
+
 def test_keep_rule_newest_oldest_prefer_folder():
     old = entry(path="/alt.jpg", modified=datetime(2020, 1, 1, tzinfo=timezone.utc))
     new = entry(path="/neu.jpg", modified=datetime(2024, 1, 1, tzinfo=timezone.utc))

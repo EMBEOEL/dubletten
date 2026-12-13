@@ -6,9 +6,9 @@ from .hashing import (PHASH_BANDS, PHASH_BAND_BITS, hamming, hist_similarity,
                       min_hamming, thumb_distance, thumb_variants)
 from .model import DuplicateGroup, FileEntry
 
-PHASH_THRESHOLD = 6
-THUMB_MAX_MAE = 20.0
-HIST_MIN_SIM = 0.8
+PHASH_THRESHOLD = 3
+THUMB_MAX_MAE = 8.0
+HIST_MIN_SIM = 0.9
 
 
 def _visual_match(a: FileEntry, b: FileEntry) -> bool:

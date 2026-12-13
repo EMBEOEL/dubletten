@@ -165,14 +165,15 @@ abgelehnt.
    der Gruppen entscheidet der Inhalt (SHA-256). Es wird nie allein nach Name
    oder Größe gelöscht.
 2. **Visueller Bildvergleich:** Jedes Bild wird erst per Grob-Hash (64 Bit,
-   rotations- und spiegelungsinvariant) vorgeprüft; ein Kandidatenpaar gilt nur
-   dann als Duplikat, wenn zusätzlich ein 24×24-Helligkeits-Fingerprint
-   (mittelere Abweichung ≤ 20/255) **und** die Farbverteilung (64 Farbbins,
-   Ähnlichkeit ≥ 0,8) übereinstimmen – beide Prüfungen sind rotations- und
-   spiegelungsinvariant. So werden ähnlich aufgebaute, aber verschiedene
-   Fotos (z. B. Landschaften mit Himmel oben) nicht fälschlich zusammen-
-   gefasst. Gedrehte, gespiegelte und verkleinerte Kopien sowie Thumbnails
-   werden weiterhin erkannt. Die Gruppe wird im Fenster zur
+   rotations- und spiegelungsinvariant, Abstand ≤ 3) vorgeprüft; ein
+   Kandidatenpaar gilt nur dann als Duplikat, wenn zusätzlich ein 24×24-
+   Helligkeits-Fingerprint (mittelere Abweichung ≤ 8/255) **und** die
+   Farbverteilung (64 Farbbins, Ähnlichkeit ≥ 0,9) übereinstimmen. Die
+   Schwellen sind bewusst streng: Nur praktisch identische Bilder gelten als
+   visuelle Duplikate – neu kodierte, verkleinerte, gedrehte und gespiegelte
+   Kopien sowie Thumbnails werden erkannt, aber verschiedene Aufnahmen
+   desselben Motivs (anderer Ausschnitt, anderer Zoom) nicht mehr. Rest-
+   risiken lassen sich manuell korrigieren (siehe oben). Die Gruppe wird im Fenster zur
    Kontrolle angezeigt; Sie behalten die Kontrolle über jede einzelne Datei.
 
 **Schnellsuche:** Der Haken „Schnellsuche" (CLI: `--quick`) überspringt den
