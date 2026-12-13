@@ -20,7 +20,10 @@ direkten Vergleich.
 
 **Manuelle Korrektur:** Einstufungen lassen sich jederzeit übersteuern:
 
-- **Doppelklick** auf eine Datei wechselt zwischen „löschen" und „behalten".
+- **Doppelklick** auf eine zum Löschen markierte Datei: *diese Datei behalten*.
+- **Doppelklick** auf die behaltene Datei: die Regel wählt unter dem Rest neu
+  – die andere Datei rückt zum Behalten nach, die gewählte wird zum Löschen
+  markiert (Tausch).
 - **Rechtsklick** auf eine Datei: *Manuell behalten (kein Duplikat)*, *Manuell
   löschen* oder zurück auf die *Automatik*.
 - **Rechtsklick auf den Gruppenkopf**: *Ganze Gruppe behalten (auflösen)* –

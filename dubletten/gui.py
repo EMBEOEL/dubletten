@@ -468,7 +468,7 @@ class DublettenApp:
         self.tree.delete(*self.tree.get_children())
         self.marked = {}
         for number, group in enumerate(groups, 1):
-            keeper = self.rule.keeper(group.entries)
+            keeper = self._effective_keeper(group)
             manual_count = sum(1 for e in group.entries if self.manual.get(id(e)))
             label = (f"Gruppe {number} · {len(group.entries)} Dateien · "
                      f"{format_size(group.wasted_size)} doppelt"
@@ -500,11 +500,15 @@ class DublettenApp:
                 )
         self._set_scanning(False)
 
+    def _effective_keeper(self, group):
+        remaining = [e for e in group.entries if self.manual.get(id(e)) != "delete"]
+        return self.rule.keeper(remaining or group.entries)
+
     def _effective_state(self, group, entry) -> str:
         state = self.manual.get(id(entry))
         if state in ("keep", "delete"):
             return state
-        return "keep" if entry is self.rule.keeper(group.entries) else "delete"
+        return "keep" if entry is self._effective_keeper(group) else "delete"
 
     def _set_manual(self, entry, state):
         if state is None:
