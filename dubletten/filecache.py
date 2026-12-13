@@ -55,6 +55,11 @@ def apply(entries: list, cache: dict) -> int:
                 entry.extra["thumb"] = base64.b64decode(hit["thumb"])
             except Exception:
                 pass
+        if "chist" not in entry.extra and hit.get("chist"):
+            try:
+                entry.extra["chist"] = base64.b64decode(hit["chist"])
+            except Exception:
+                pass
     return reused
 
 
@@ -63,6 +68,7 @@ def update(cache: dict, entries: list) -> None:
         if entry.digest is None and entry.phashes is None:
             continue
         thumb = entry.extra.get("thumb")
+        chist = entry.extra.get("chist")
         cache[entry.path] = {
             "size": entry.size,
             "mtime": round(entry.modified.timestamp(), 3),
@@ -70,4 +76,5 @@ def update(cache: dict, entries: list) -> None:
             "algo": entry.digest_algo,
             "phashes": list(entry.phashes) if entry.phashes else None,
             "thumb": base64.b64encode(thumb).decode("ascii") if thumb else None,
+            "chist": base64.b64encode(chist).decode("ascii") if chist else None,
         }

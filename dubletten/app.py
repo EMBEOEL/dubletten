@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from . import filecache
 from .grouping import build_groups
-from .hashing import dhash_variants, sha256_file, small_thumb
+from .hashing import color_hist, dhash_variants, sha256_file, small_thumb
 from .model import DuplicateGroup, FileEntry
 from .scanner_local import ScanCancelled, scan_local
 
@@ -115,7 +115,9 @@ class ScanSession:
         if not self.options.visual_compare:
             return
         targets = [e for e in entries
-                   if e.is_image and (not e.phashes or "thumb" not in e.extra)]
+                   if e.is_image and (not e.phashes
+                                      or "thumb" not in e.extra
+                                      or "chist" not in e.extra)]
         if not targets:
             return
         self.log(f"Bild-Hashes für visuellen Vergleich: {len(targets)} Bilder "
@@ -128,7 +130,8 @@ class ScanSession:
             with Image.open(entry.ident) as img:
                 phashes = dhash_variants(img) if not entry.phashes else None
                 thumb = small_thumb(img)
-            return phashes, thumb
+                chist = color_hist(img)
+            return phashes, thumb, chist
 
         with ThreadPoolExecutor(max_workers=HASH_WORKERS) as pool:
             futures = {pool.submit(work, entry): entry for entry in targets}
@@ -136,10 +139,11 @@ class ScanSession:
                 for future in as_completed(futures):
                     entry = futures[future]
                     try:
-                        phashes, thumb = future.result()
+                        phashes, thumb, chist = future.result()
                         if phashes:
                             entry.phashes = phashes
                         entry.extra["thumb"] = thumb
+                        entry.extra["chist"] = chist
                     except Exception as exc:
                         self.log(f"Bild nicht lesbar: {entry.path} ({exc})")
                     done += 1
