@@ -2,23 +2,27 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from .hashing import (PHASH_BANDS, PHASH_BAND_BITS, hamming, min_hamming,
-                      small_thumb, thumb_distance, thumb_variants)
+from .hashing import (PHASH_BANDS, PHASH_BAND_BITS, hamming, hist_similarity,
+                      min_hamming, thumb_distance, thumb_variants)
 from .model import DuplicateGroup, FileEntry
 
 PHASH_THRESHOLD = 6
 THUMB_MAX_MAE = 20.0
+HIST_MIN_SIM = 0.8
 
 
-def _thumb_match(a: FileEntry, b: FileEntry, max_mae: float = THUMB_MAX_MAE) -> bool:
+def _visual_match(a: FileEntry, b: FileEntry) -> bool:
     thumb_a = a.extra.get("thumb")
     thumb_b = b.extra.get("thumb")
-    if thumb_a is None or thumb_b is None:
-        return True
-    for variant in thumb_variants(thumb_a):
-        if thumb_distance(variant, thumb_b) <= max_mae:
-            return True
-    return False
+    hist_a = a.extra.get("chist")
+    hist_b = b.extra.get("chist")
+    if thumb_a is not None and thumb_b is not None:
+        if not any(thumb_distance(variant, thumb_b) <= THUMB_MAX_MAE
+                   for variant in thumb_variants(thumb_a)):
+            return False
+    if hist_a is not None and hist_b is not None:
+        return hist_similarity(hist_a, hist_b) >= HIST_MIN_SIM
+    return True
 
 
 def _band_keys(hashes: tuple[int, ...]) -> set[int]:
@@ -103,7 +107,7 @@ def _perceptual_pass(entries: list[FileEntry], uf: _UnionFind, threshold: int, l
         if uf.find(lo) == uf.find(hi):
             continue
         if min_hamming(entries[lo].phashes, entries[hi].phashes) <= threshold \
-                and _thumb_match(entries[lo], entries[hi]):
+                and _visual_match(entries[lo], entries[hi]):
             uf.union(lo, hi)
             matched += 1
     log(f"{matched} visuelle Paare als Duplikate erkannt.")

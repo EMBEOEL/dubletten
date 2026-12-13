@@ -104,3 +104,18 @@ def thumb_variants(thumb: bytes) -> list[bytes]:
 def thumb_distance(a: bytes, b: bytes) -> float:
     total = sum(abs(x - y) for x, y in zip(a, b))
     return total / max(len(a), 1)
+
+
+def color_hist(image) -> bytes:
+    from PIL import Image
+    img = image.convert("RGB").resize((32, 32), Image.LANCZOS)
+    hist = [0] * 64
+    for r, g, b in img.getdata():
+        hist[(r >> 6) * 16 + (g >> 6) * 4 + (b >> 6)] += 1
+    total = 32 * 32
+    return bytes(round(v * 255 / total) for v in hist)
+
+
+def hist_similarity(a: bytes, b: bytes) -> float:
+    intersection = sum(min(x, y) for x, y in zip(a, b))
+    return min(intersection / 255.0, 1.0)

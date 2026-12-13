@@ -166,9 +166,10 @@ abgelehnt.
    oder Größe gelöscht.
 2. **Visueller Bildvergleich:** Jedes Bild wird erst per Grob-Hash (64 Bit,
    rotations- und spiegelungsinvariant) vorgeprüft; ein Kandidatenpaar gilt nur
-   dann als Duplikat, wenn auch ein 24×24-Helligkeits-Fingerprint der beiden
-   Bilder übereinstimmt (mittelere Abweichung ≤ 20/255, ebenfalls
-   rotationsinvariant). So werden ähnlich aufgebaute, aber verschiedene
+   dann als Duplikat, wenn zusätzlich ein 24×24-Helligkeits-Fingerprint
+   (mittelere Abweichung ≤ 20/255) **und** die Farbverteilung (64 Farbbins,
+   Ähnlichkeit ≥ 0,8) übereinstimmen – beide Prüfungen sind rotations- und
+   spiegelungsinvariant. So werden ähnlich aufgebaute, aber verschiedene
    Fotos (z. B. Landschaften mit Himmel oben) nicht fälschlich zusammen-
    gefasst. Gedrehte, gespiegelte und verkleinerte Kopien sowie Thumbnails
    werden weiterhin erkannt. Die Gruppe wird im Fenster zur

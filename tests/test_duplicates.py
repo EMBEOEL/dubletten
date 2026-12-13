@@ -222,6 +222,42 @@ def test_visual_match_requires_thumbnail_agreement():
     assert len(groups) == 1
 
 
+def test_visual_match_requires_color_agreement():
+    import io
+    from PIL import Image
+    from dubletten.hashing import color_hist
+    phashes = (0b1011001110,) * 4
+    same_thumb = bytes(576)
+
+    red = Image.new("RGB", (100, 100), (200, 30, 30))
+    blue = Image.new("RGB", (100, 100), (30, 30, 200))
+    hist_red = color_hist(red)
+    hist_blue = color_hist(blue)
+    assert hist_red != hist_blue
+
+    a = entry(path="/a.jpg", digest=None, algo=None, phashes=phashes,
+              extra={"thumb": same_thumb, "chist": hist_red})
+    b = entry(path="/b.jpg", digest=None, algo=None, phashes=phashes,
+              extra={"thumb": same_thumb, "chist": hist_blue})
+
+    from dubletten.grouping import build_groups
+    assert build_groups([a, b], log=lambda *arg: None) == []
+
+    b.extra["chist"] = hist_red
+    groups = build_groups([a, b], log=lambda *arg: None)
+    assert len(groups) == 1
+
+
+def test_color_hist_rotation_invariant():
+    import io
+    from PIL import Image
+    from dubletten.hashing import color_hist, hist_similarity
+    original = Image.open(io.BytesIO(make_image((90, 200, 60))))
+    rotated = original.rotate(90, expand=True)
+    similarity = hist_similarity(color_hist(original), color_hist(rotated))
+    assert similarity > 0.95
+
+
 def test_thumbnail_rotation_invariance():
     import io
     from PIL import Image
