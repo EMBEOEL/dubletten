@@ -5,7 +5,7 @@ GUI_PATH = Path(__file__).resolve().parent.parent / "dubletten" / "gui.py"
 
 REQUIRED_WIDGETS = {
     "scan_button", "stop_button", "apply_button", "clear_button", "update_button",
-    "delete_button", "progress", "progressbar", "paned", "tree",
+    "delete_button", "review_button", "progress", "progressbar", "paned", "tree",
     "preview_left", "preview_right", "log_text", "path_list",
 }
 

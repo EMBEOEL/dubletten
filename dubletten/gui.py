@@ -5,6 +5,7 @@ import os
 import queue
 import threading
 import tkinter as tk
+from collections import OrderedDict
 from tkinter import filedialog, messagebox, ttk
 
 from .actions import execute_deletion
@@ -37,6 +38,10 @@ class DublettenApp:
         self.scanning = False
         self.updates_behind = 0
         self.manual = {}
+        self.approved = set()
+        self.thumb_cache = OrderedDict()
+        self.strip_group = None
+        self.strip_selected = None
         self.version = self._version_text()
         self.cancel_event = threading.Event()
         root.title(f"Dubletten-Finder · Version {self.version}")
@@ -134,6 +139,9 @@ class DublettenApp:
         self.delete_button = ttk.Button(actions, text="Markierte löschen",
                                         command=self._delete_marked, state=tk.DISABLED)
         self.delete_button.pack(side=tk.RIGHT, padx=(0, 6))
+        self.review_button = ttk.Button(actions, text="Nur geprüfte löschen",
+                                        command=self._delete_approved, state=tk.DISABLED)
+        self.review_button.pack(side=tk.RIGHT)
 
         self.progress = ttk.Label(main, text="Bereit.")
         self.progress.pack(fill=tk.X)
@@ -176,8 +184,9 @@ class DublettenApp:
         bottom = ttk.Frame(self.paned)
         self.preview_left = self._build_preview_panel(bottom, "Auswahl")
         self.preview_left["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
-        self.preview_right = self._build_preview_panel(bottom, "Zum Vergleich (zuletzt ausgewählt)")
+        self.preview_right = self._build_thumb_strip(bottom)
         self.preview_right["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.preview_right["frame"].pack_propagate(False)
         log_frame = ttk.LabelFrame(bottom, text="Verlauf", padding=4)
         self.log_text = tk.Text(log_frame, height=6, state=tk.DISABLED, wrap="word")
         log_scroll = ttk.Scrollbar(log_frame, command=self.log_text.yview)
@@ -188,6 +197,105 @@ class DublettenApp:
         self.paned.add(bottom, weight=3)
 
         self.last_preview_entry = None
+
+    def _build_thumb_strip(self, parent):
+        frame = ttk.LabelFrame(
+            parent,
+            text="Weitere Bilder der Gruppe · Klick = links anzeigen · "
+                 "Doppelklick = behalten/löschen",
+            padding=4)
+        canvas = tk.Canvas(frame, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=canvas.yview)
+        inner = ttk.Frame(canvas)
+        inner.bind("<Configure>",
+                   lambda event: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        return {"frame": frame, "canvas": canvas, "inner": inner}
+
+    def _show_group_strip(self, group, selected):
+        inner = self.preview_right["inner"]
+        for child in inner.winfo_children():
+            child.destroy()
+        self.strip_group = group
+        self.strip_selected = selected
+        columns = max(1, max(inner.winfo_width(), 200) // 132)
+        for index, entry in enumerate(group.entries):
+            if entry is selected:
+                continue
+            state = self._effective_state(group, entry)
+            if state == "delete":
+                caption, color = "✗ löschen", "#c62828"
+            elif self.manual.get(id(entry)) == "keep":
+                caption, color = "✓ behalten (manuell)", "#1565c0"
+            else:
+                caption, color = "✓ behalten", "#1a7f37"
+            cell = ttk.Frame(inner)
+            cell.grid(row=index // columns, column=index % columns,
+                      padx=3, pady=3)
+            os_name = os.path.basename(entry.path)[:22]
+            name_label = ttk.Label(cell, text=os_name, wraplength=120)
+            name_label.pack()
+            cached = self.thumb_cache.get(id(entry))
+            if cached is not None:
+                image_label = tk.Label(cell, image=cached,
+                                       highlightthickness=2,
+                                       highlightbackground=color)
+            else:
+                image_label = tk.Label(cell, text="…", width=16, height=7,
+                                       highlightthickness=2,
+                                       highlightbackground=color)
+                self._load_strip_thumb(entry)
+            image_label.pack()
+            ttk.Label(cell, text=caption, foreground=color).pack()
+            image_label.bind("<Button-1>",
+                             lambda _e, en=entry: self._select_strip_entry(en))
+            image_label.bind("<Double-Button-1>",
+                             lambda _e, en=entry: self._on_double_click(None, entry=en))
+
+    def _select_strip_entry(self, entry):
+        if self.strip_group is None:
+            return
+        self.last_preview_entry = entry
+        self._load_preview_async(entry, "left")
+        self._show_group_strip(self.strip_group, entry)
+
+    def _load_strip_thumb(self, entry):
+        cached = self.thumb_cache.get(id(entry))
+        if cached is not None:
+            return
+
+        def worker():
+            try:
+                from PIL import Image
+                with Image.open(entry.ident) as img:
+                    img.thumbnail((120, 120))
+                    buffer = io.BytesIO()
+                    img.convert("RGB").save(buffer, "PNG")
+                    data = buffer.getvalue()
+            except Exception:
+                data = None
+            self.log_queue.put(("__stripthumb__", (entry, data)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _handle_strip_thumb(self, entry, data):
+        if data is None:
+            return
+        from PIL import Image, ImageTk
+        photo = ImageTk.PhotoImage(Image.open(io.BytesIO(data)))
+        self.thumb_cache[id(entry)] = photo
+        while len(self.thumb_cache) > 400:
+            self.thumb_cache.popitem(last=False)
+        if (self.strip_group is not None
+                and any(e is entry for e in self.strip_group.entries)):
+            for child in self.preview_right["inner"].winfo_children():
+                labels = child.winfo_children()
+                if len(labels) >= 2 and isinstance(labels[1], tk.Label) \
+                        and not labels[1].cget("text"):
+                    labels[1].config(image=photo, width=120, height=120)
 
     def _build_preview_panel(self, parent, title):
         frame = ttk.LabelFrame(parent, text=title, padding=4)
@@ -433,8 +541,11 @@ class DublettenApp:
                 self.progress.config(text="Scan fehlgeschlagen, siehe Verlauf.")
             elif tag == "__preview__":
                 side, entry, kind, data = payload
-                panel = self.preview_left if side == "left" else self.preview_right
-                self._show_preview(panel, entry, kind, data)
+                if side == "left":
+                    self._show_preview(self.preview_left, entry, kind, data)
+            elif tag == "__stripthumb__":
+                entry, data = payload
+                self._handle_strip_thumb(entry, data)
             elif tag == "__progress__":
                 self._progress_update(*payload)
             elif tag == "__update_check__":
@@ -461,24 +572,26 @@ class DublettenApp:
         self.apply_button.config(state=state)
         self.clear_button.config(state=state)
         self.delete_button.config(state=state)
+        self.review_button.config(state=state)
         self.update_button.config(state=tk.DISABLED if scanning else tk.NORMAL)
 
     def _show_results(self, groups):
         self.groups = groups
+        scroll = self.tree.yview()
+        open_state = {i: self.tree.item(gid, "open")
+                      for i, gid in enumerate(self.tree.get_children())}
         self.tree.delete(*self.tree.get_children())
         self.marked = {}
         for number, group in enumerate(groups, 1):
-            keeper = self._effective_keeper(group)
             manual_count = sum(1 for e in group.entries if self.manual.get(id(e)))
             label = (f"Gruppe {number} · {len(group.entries)} Dateien · "
                      f"{format_size(group.wasted_size)} doppelt"
                      + ("" if group.verified else " · (unverifiziert)")
-                     + (f" · manuell korrigiert ({manual_count})" if manual_count else ""))
+                     + (f" · manuell korrigiert ({manual_count})" if manual_count else "")
+                     + (" · ✓ geprüft" if id(group) in self.approved else ""))
             group_id = self.tree.insert("", tk.END, open=True, text=label)
             delete_ids = {id(e) for e in group.entries
                           if self._effective_state(group, e) == "delete"}
-            if len(delete_ids) == len(group.entries) and id(keeper) in delete_ids:
-                delete_ids.discard(id(keeper))
             for entry in group.entries:
                 if id(entry) in delete_ids:
                     text, tag = MARKED, "todelete"
@@ -498,6 +611,10 @@ class DublettenApp:
                     ),
                     tags=(tag,),
                 )
+        for i, gid in enumerate(self.tree.get_children()):
+            if open_state.get(i):
+                self.tree.item(gid, open=True)
+        self.tree.yview_moveto(scroll[0])
         self._set_scanning(False)
 
     def _effective_keeper(self, group):
@@ -523,6 +640,15 @@ class DublettenApp:
                 self.manual.pop(id(entry), None)
             else:
                 self.manual[id(entry)] = state
+        if state == "keep":
+            self.approved.discard(id(group))
+        self._show_results(self.groups)
+
+    def _toggle_approved(self, group):
+        if id(group) in self.approved:
+            self.approved.discard(id(group))
+        else:
+            self.approved.add(id(group))
         self._show_results(self.groups)
 
     def _show_context_menu(self, event):
@@ -550,6 +676,15 @@ class DublettenApp:
                 return
             menu.add_command(label="Ganze Gruppe behalten (auflösen)",
                              command=lambda: self._set_group_manual(group, "keep"))
+            menu.add_command(label="Ganze Gruppe löschen (alle Dateien)",
+                             command=lambda: self._set_group_manual(group, "delete"))
+            menu.add_separator()
+            if id(group) in self.approved:
+                menu.add_command(label="✓ geprüft – Freigabe zurücknehmen",
+                                 command=lambda: self._toggle_approved(group))
+            else:
+                menu.add_command(label="Als geprüft freigeben",
+                                 command=lambda: self._toggle_approved(group))
             menu.add_command(label="Gruppe: Automatik zurücksetzen",
                              command=lambda: self._set_group_manual(group, None))
         try:
@@ -566,22 +701,34 @@ class DublettenApp:
 
     def _clear_marks(self):
         self.manual = {}
+        self.approved = set()
         self.marked = {}
         self._show_results(self.groups)
 
-    def _on_double_click(self, event):
+    def _on_double_click(self, event, entry=None):
         item = self.tree.focus()
         parent = self.tree.parent(item)
         if not parent:
+            group = self._group_by_tree_id(item)
+            if group is None:
+                return
+            if id(group) in self.approved:
+                self.approved.discard(id(group))
+            else:
+                self.approved.add(id(group))
+            self._show_results(self.groups)
             return
         group = self._group_by_tree_id(parent)
         if group is None:
             return
-        entry = self._entry_for_tree_item(group, item)
+        if entry is None:
+            entry = self._entry_for_tree_item(group, item)
         if entry is None:
             return
         current = self._effective_state(group, entry)
         self._set_manual(entry, "keep" if current == "delete" else "delete")
+        if self.strip_group is group:
+            self._show_group_strip(group, self.strip_selected)
 
     def _group_by_tree_id(self, group_id):
         index = self.tree.index(group_id)
@@ -600,16 +747,16 @@ class DublettenApp:
     def _on_select(self, _event):
         item = self.tree.focus()
         parent = self.tree.parent(item)
-        if not parent:
+        group = self._group_by_tree_id(parent) if parent else \
+            self._group_by_tree_id(item)
+        if group is None:
             return
-        group = self._group_by_tree_id(parent)
-        entry = self._entry_for_tree_item(group, item) if group else None
+        entry = self._entry_for_tree_item(group, item)
         if entry is None:
             return
-        if self.last_preview_entry is not None and self.last_preview_entry is not entry:
-            self._load_preview_async(self.last_preview_entry, "right")
         self.last_preview_entry = entry
         self._load_preview_async(entry, "left")
+        self._show_group_strip(group, entry)
 
     def _load_preview_async(self, entry, side):
         threading.Thread(target=self._load_preview,
@@ -718,6 +865,26 @@ class DublettenApp:
         if not planned:
             messagebox.showinfo("Nichts markiert", "Es sind keine Dateien zum Löschen markiert.")
             return
+        self._confirm_and_delete(planned)
+
+    def _delete_approved(self):
+        if not self.approved:
+            messagebox.showinfo(
+                "Keine Gruppe geprüft",
+                "Es ist keine Gruppe als ✓ geprüft markiert.\n\n"
+                "Doppelklick auf einen Gruppenkopf oder Rechtsklick → "
+                "„Als geprüft freigeben“.")
+            return
+        planned = [e for group in self.groups if id(group) in self.approved
+                   for e in group.entries if id(e) in self.marked]
+        if not planned:
+            messagebox.showinfo(
+                "Nichts zu löschen",
+                "In den geprüften Gruppen ist keine Datei zum Löschen markiert.")
+            return
+        self._confirm_and_delete(planned)
+
+    def _confirm_and_delete(self, planned):
         total = format_size(sum(e.size for e in planned))
         permanent = self.var_permanent.get()
         mode = "ENDGÜLTIG löschen" if permanent else "in den Papierkorb verschieben"
@@ -749,6 +916,7 @@ class DublettenApp:
 
     def _rescan_after_delete(self):
         self.manual = {}
+        self.approved = set()
         remaining = []
         for group in self.groups:
             kept = [e for e in group.entries if id(e) not in self.marked]

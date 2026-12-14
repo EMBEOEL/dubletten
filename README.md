@@ -13,10 +13,12 @@ Erkennt:
   keine Rolle spielen.
 
 Vor dem Löschen sehen Sie jede Duplikat-Gruppe mit Pfad, Größe und Datum und
-entscheiden per Klick, was bleibt. **Rechts unten erscheint beim Klick auf
-eine Datei eine Vorschau** (Bilder als Thumbnail, Textdateien als Auszug,
-alle anderen mit Dateiinfos) und daneben die zuletzt ausgewählte Datei zum
-direkten Vergleich.
+entscheiden per Klick, was bleibt. **Die Vorschau zeigt links das ausgewählte
+Bild** (Bilder als Thumbnail, Textdateien als Auszug, alle anderen mit
+Dateiinfos) und **rechts alle weiteren Bilder derselben Gruppe** als
+Thumbnail-Leiste: ein Klick zeigt ein Bild links an, ein Doppelklick schaltet
+es zwischen „behalten" und „löschen" um – ideal für Gruppen mit vielen
+Bildern.
 
 **Manuelle Korrektur:** Einstufungen lassen sich jederzeit übersteuern:
 
@@ -26,14 +28,20 @@ direkten Vergleich.
   markiert (Tausch).
 - **Rechtsklick** auf eine Datei: *Manuell behalten (kein Duplikat)*, *Manuell
   löschen* oder zurück auf die *Automatik*.
-- **Rechtsklick auf den Gruppenkopf**: *Ganze Gruppe behalten (auflösen)* –
-  wenn die App ähnliche Fotos fälschlich zusammenfasst, bleiben mit einem
-  Klick alle erhalten.
+- **Rechtsklick auf den Gruppenkopf**: *Ganze Gruppe behalten (auflösen)*,
+  *Ganze Gruppe löschen (alle Dateien)* oder Automatik zurücksetzen.
+  Manuelle Entscheidungen haben immer Vorrang vor der Automatik.
 
 Manuell behaltene Dateien erscheinen blau („behalten (manuell)") und werden
-niemals gelöscht, auch nicht beim Neuanwenden der Regel. Pro Gruppe bleibt
-immer mindestens eine Datei behalten. „Markierungen aufheben" setzt alle
-manuellen Korrekturen zurück. Eine Regel markiert automatisch vor:
+niemals gelöscht, auch nicht beim Neuanwenden der Regel. „Markierungen
+aufheben" setzt alle manuellen Korrekturen zurück.
+
+**Geprüft-Freigabe (teilweises Löschen):** Wer die Fundliste in Etappen
+durchgeht, markiert jede bearbeitete Gruppe als geprüft – **Doppelklick auf den
+Gruppenkopf** oder Rechtsklick → *Als geprüft freigeben* (im Kopf steht dann
+„✓ geprüft"). Der Button **„Nur geprüfte löschen"** entfernt ausschließlich
+die Löschen-Markierungen in freigegebenen Gruppen; alles andere bleibt
+unberührt. Eine Regel markiert automatisch vor:
 **neueste oder älteste Datei behalten** und optional **Dateien in einem
 bevorzugten Ordner**. Standardmäßig wird **nur in den Papierkorb** verschoben –
 nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
