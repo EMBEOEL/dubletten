@@ -16,9 +16,11 @@ Vor dem Löschen sehen Sie jede Duplikat-Gruppe mit Pfad, Größe und Datum und
 entscheiden per Klick, was bleibt. **Die Vorschau zeigt links das ausgewählte
 Bild** (Bilder als Thumbnail, Textdateien als Auszug, alle anderen mit
 Dateiinfos) und **rechts alle weiteren Bilder derselben Gruppe** als
-Thumbnail-Leiste: ein Klick zeigt ein Bild links an, ein Doppelklick schaltet
-es zwischen „behalten" und „löschen" um – ideal für Gruppen mit vielen
-Bildern.
+Thumbnail-Leiste mit Mausrad-Scrollen: ein Klick zeigt ein Bild links an, ein
+Doppelklick schaltet es zwischen „behalten" und „löschen" um – ideal für
+Gruppen mit vielen Bildern. Vorschau und Vergleich berücksichtigen die
+**EXIF-Ausrichtung**: Hochkant fotografierte Bilder werden automatisch
+aufrecht gedreht – auch beim visuellen Vergleich.
 
 **Manuelle Korrektur:** Einstufungen lassen sich jederzeit übersteuern:
 

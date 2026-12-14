@@ -126,8 +126,9 @@ class ScanSession:
         done = 0
 
         def work(entry: FileEntry):
-            from PIL import Image
+            from PIL import Image, ImageOps
             with Image.open(entry.ident) as img:
+                img = ImageOps.exif_transpose(img)
                 phashes = dhash_variants(img) if not entry.phashes else None
                 thumb = small_thumb(img)
                 chist = color_hist(img)
