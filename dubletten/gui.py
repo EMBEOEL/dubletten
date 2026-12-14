@@ -42,6 +42,7 @@ class DublettenApp:
         self.thumb_cache = OrderedDict()
         self.strip_group = None
         self.strip_selected = None
+        self.strip_cells = {}
         self.version = self._version_text()
         self.cancel_event = threading.Event()
         root.title(f"Dubletten-Finder · Version {self.version}")
@@ -186,7 +187,6 @@ class DublettenApp:
         self.preview_left["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
         self.preview_right = self._build_thumb_strip(bottom)
         self.preview_right["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.preview_right["frame"].pack_propagate(False)
         log_frame = ttk.LabelFrame(bottom, text="Verlauf", padding=4)
         self.log_text = tk.Text(log_frame, height=6, state=tk.DISABLED, wrap="word")
         log_scroll = ttk.Scrollbar(log_frame, command=self.log_text.yview)
@@ -204,13 +204,30 @@ class DublettenApp:
             text="Weitere Bilder der Gruppe · Klick = links anzeigen · "
                  "Doppelklick = behalten/löschen",
             padding=4)
-        canvas = tk.Canvas(frame, highlightthickness=0)
+        canvas = tk.Canvas(frame, width=430, highlightthickness=0)
         scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=canvas.yview)
         inner = ttk.Frame(canvas)
         inner.bind("<Configure>",
                    lambda event: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.create_window((0, 0), window=inner, anchor="nw", tags="inner")
         canvas.configure(yscrollcommand=scrollbar.set)
+
+        def on_wheel(event):
+            delta = -1 if getattr(event, "num", None) == 4 or event.delta > 0 else 1
+            canvas.yview_scroll(delta, "units")
+
+        def bind_wheel(_event):
+            canvas.bind_all("<Button-4>", on_wheel)
+            canvas.bind_all("<Button-5>", on_wheel)
+            canvas.bind_all("<MouseWheel>", on_wheel)
+
+        def unbind_wheel(_event):
+            canvas.unbind_all("<Button-4>")
+            canvas.unbind_all("<Button-5>")
+            canvas.unbind_all("<MouseWheel>")
+
+        canvas.bind("<Enter>", bind_wheel)
+        canvas.bind("<Leave>", unbind_wheel)
         canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         return {"frame": frame, "canvas": canvas, "inner": inner}
@@ -221,7 +238,8 @@ class DublettenApp:
             child.destroy()
         self.strip_group = group
         self.strip_selected = selected
-        columns = max(1, max(inner.winfo_width(), 200) // 132)
+        self.strip_cells = {}
+        columns = 3
         for index, entry in enumerate(group.entries):
             if entry is selected:
                 continue
@@ -236,15 +254,14 @@ class DublettenApp:
             cell.grid(row=index // columns, column=index % columns,
                       padx=3, pady=3)
             os_name = os.path.basename(entry.path)[:22]
-            name_label = ttk.Label(cell, text=os_name, wraplength=120)
-            name_label.pack()
+            ttk.Label(cell, text=os_name, wraplength=120).pack()
             cached = self.thumb_cache.get(id(entry))
             if cached is not None:
                 image_label = tk.Label(cell, image=cached,
                                        highlightthickness=2,
                                        highlightbackground=color)
             else:
-                image_label = tk.Label(cell, text="…", width=16, height=7,
+                image_label = tk.Label(cell, text="…", width=17, height=8,
                                        highlightthickness=2,
                                        highlightbackground=color)
                 self._load_strip_thumb(entry)
@@ -254,6 +271,7 @@ class DublettenApp:
                              lambda _e, en=entry: self._select_strip_entry(en))
             image_label.bind("<Double-Button-1>",
                              lambda _e, en=entry: self._on_double_click(None, entry=en))
+            self.strip_cells[id(entry)] = image_label
 
     def _select_strip_entry(self, entry):
         if self.strip_group is None:
@@ -269,8 +287,9 @@ class DublettenApp:
 
         def worker():
             try:
-                from PIL import Image
+                from PIL import Image, ImageOps
                 with Image.open(entry.ident) as img:
+                    img = ImageOps.exif_transpose(img)
                     img.thumbnail((120, 120))
                     buffer = io.BytesIO()
                     img.convert("RGB").save(buffer, "PNG")
@@ -289,13 +308,9 @@ class DublettenApp:
         self.thumb_cache[id(entry)] = photo
         while len(self.thumb_cache) > 400:
             self.thumb_cache.popitem(last=False)
-        if (self.strip_group is not None
-                and any(e is entry for e in self.strip_group.entries)):
-            for child in self.preview_right["inner"].winfo_children():
-                labels = child.winfo_children()
-                if len(labels) >= 2 and isinstance(labels[1], tk.Label) \
-                        and not labels[1].cget("text"):
-                    labels[1].config(image=photo, width=120, height=120)
+        label = self.strip_cells.get(id(entry))
+        if label is not None and label.winfo_exists():
+            label.config(image=photo, text="", width=120, height=120)
 
     def _build_preview_panel(self, parent, title):
         frame = ttk.LabelFrame(parent, text=title, padding=4)
@@ -738,6 +753,8 @@ class DublettenApp:
 
     def _entry_for_tree_item(self, group, item):
         values = self.tree.item(item, "values")
+        if len(values) < 2:
+            return None
         path = values[1]
         for entry in group.entries:
             if entry.path == path:
@@ -766,8 +783,9 @@ class DublettenApp:
         kind, payload = "none", None
         if entry.is_image:
             try:
-                from PIL import Image
+                from PIL import Image, ImageOps
                 with Image.open(entry.ident) as img:
+                    img = ImageOps.exif_transpose(img)
                     img.thumbnail((1000, 1000))
                     buffer = io.BytesIO()
                     img.convert("RGB").save(buffer, "PNG")
