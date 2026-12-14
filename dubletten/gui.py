@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import os
 import queue
+import sys
 import threading
 import tkinter as tk
 from collections import OrderedDict
@@ -487,17 +488,26 @@ class DublettenApp:
             self.update_button.config(state=tk.DISABLED, text=UPDATE_CHECK)
             self.progress.config(
                 text=f"Aktualisiert auf Version {self.version}. "
-                     "Bitte die App neu starten.")
+                     "Die App wird neu gestartet.")
             messagebox.showinfo(
                 "Update installiert",
                 f"Auf Version {self.version} aktualisiert.\n\n"
-                "Bitte die App neu starten, damit die neue Version geladen wird.")
+                "Die App wird jetzt neu gestartet.")
+            self._restart_app()
+            return
         else:
             message = result.get("error") or result.get("info") or "Unbekanntes Ergebnis."
             self.progress.config(text=f"Update: {message}")
             if result.get("error"):
                 messagebox.showwarning("Update fehlgeschlagen", message)
             self.update_button.config(state=tk.NORMAL, text=UPDATE_CHECK)
+
+    def _restart_app(self):
+        try:
+            os.chdir(updater.REPO_DIR)
+        except Exception:
+            pass
+        os.execv(sys.executable, [sys.executable, "-m", "dubletten"])
 
     def _stop_scan(self):
         if not self.scanning:

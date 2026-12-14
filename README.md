@@ -163,8 +163,8 @@ Die App zeigt ihre **Versionsnummer** in der Titelleiste und Statuszeile
 (`Version N` – eine automatisch hochzählende Nummer). Beim Start prüft sie
 selbst auf Updates: Ist eine neue Version verfügbar, erscheint der Button
 **„⬇ Update verfügbar – installieren"**; ein Klick installiert sie, danach
-die App neu starten – die Versionsnummer ist dann höher. Der Button
-„Nach Updates suchen" prüft jederzeit von Hand und meldet auch
+startet die App **automatisch neu** – die Versionsnummer ist dann höher. Der
+Button „Nach Updates suchen" prüft jederzeit von Hand und meldet auch
 „alles aktuell".
 
 Voraussetzung ist, dass die App per `git clone` (oder `install.sh` auf einem
