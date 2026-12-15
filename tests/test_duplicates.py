@@ -251,6 +251,30 @@ def test_exact_mode_skips_phashes(tmp_path):
     assert all(e.phashes is None for e in entries)
 
 
+def test_exact_mode_ignores_cached_phashes(tmp_path):
+    data = make_image((90, 200, 60))
+    (tmp_path / "a.png").write_bytes(data)
+    (tmp_path / "gedreht.png").write_bytes(make_image((90, 200, 60), rotate=90))
+
+    from dubletten.app import ScanOptions, ScanSession
+    ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=True,
+                    mode="both"),
+        log=lambda *a: None,
+    ).run()
+
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=False,
+                    mode="exact"),
+        log=lambda *a: None,
+    )
+    assert session.run() == []
+
+
 def test_session_stop_returns_partial_groups(tmp_path, monkeypatch):
     from dubletten import app as app_module
     monkeypatch.setattr(app_module, "HASH_WORKERS", 1)

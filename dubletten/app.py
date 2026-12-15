@@ -74,7 +74,8 @@ class ScanSession:
             self.log("Abgebrochen: Werte die bisher geprüften Dateien aus ...")
         filecache.update(cache, entries)
         filecache.save(cache)
-        groups = build_groups(entries, log=self.log)
+        visual = self.options.mode != "exact"
+        groups = build_groups(entries, log=self.log, visual=visual)
         if self.options.mode == "visual":
             groups = [g for g in groups if not _exact_only(g)]
         return groups
@@ -132,6 +133,7 @@ class ScanSession:
         def work(entry: FileEntry):
             from PIL import Image, ImageOps
             with Image.open(entry.ident) as img:
+                img.draft("RGB", (128, 128))
                 img = ImageOps.exif_transpose(img)
                 phashes = dhash_variants(img) if not entry.phashes else None
                 thumb = small_thumb(img)
