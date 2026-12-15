@@ -34,7 +34,7 @@ def test_build_ui_creates_all_widgets():
 def test_callbacks_do_not_build_widgets():
     tree = ast.parse(GUI_PATH.read_text(encoding="utf-8"))
     methods = _methods(tree)
-    for name in ("_on_quick_toggle", "_add_path", "_remove_path",
+    for name in ("_add_path", "_remove_path",
                  "_on_double_click", "_apply_rule"):
         assert name in methods
         build = methods[name]
@@ -48,9 +48,9 @@ def test_callbacks_do_not_build_widgets():
         assert not overlap, f"{name} baut UI-Widgets: {sorted(overlap)}"
 
 
-def test_quick_toggle_exists_and_is_referenced():
+def test_mode_radios_exist_and_are_referenced():
     source = GUI_PATH.read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    methods = _methods(tree)
-    assert "_on_quick_toggle" in methods
-    assert "command=self._on_quick_toggle" in source
+    assert 'value="exact"' in source
+    assert 'value="visual"' in source
+    assert 'value="both"' in source
+    assert "var_mode = tk.StringVar" in source

@@ -98,8 +98,7 @@ class DublettenApp:
         self.var_video = tk.BooleanVar(value=True)
         self.var_other = tk.BooleanVar(value=False)
         self.var_hidden = tk.BooleanVar(value=False)
-        self.var_visual = tk.BooleanVar(value=True)
-        self.var_quick = tk.BooleanVar(value=False)
+        self.var_mode = tk.StringVar(value="both")
         self.var_permanent = tk.BooleanVar(value=False)
         self.check_image = ttk.Checkbutton(options, text="Bilder",
                                            variable=self.var_image)
@@ -116,14 +115,18 @@ class DublettenApp:
             .grid(row=2, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(options, text="Versteckte Ordner einbeziehen",
                         variable=self.var_hidden).grid(row=2, column=2, columnspan=2, sticky="w")
-        self.check_quick = ttk.Checkbutton(
-            options, text="Schnellsuche (nur exakte Duplikate)",
-            variable=self.var_quick, command=self._on_quick_toggle)
-        self.check_quick.grid(row=3, column=0, columnspan=2, sticky="w")
-        self.check_visual = ttk.Checkbutton(
-            options, text="Gedrehte/verkleinerte Bilder erkennen (visueller Vergleich)",
-            variable=self.var_visual)
-        self.check_visual.grid(row=3, column=2, columnspan=2, sticky="w")
+        self.radio_exact = ttk.Radiobutton(
+            options, text="Exakt (byte-identisch)",
+            variable=self.var_mode, value="exact")
+        self.radio_exact.grid(row=3, column=0, columnspan=2, sticky="w")
+        self.radio_visual = ttk.Radiobutton(
+            options, text="Visuell (ähnliche Kopien, z. B. gedreht/verkleinert)",
+            variable=self.var_mode, value="visual")
+        self.radio_visual.grid(row=3, column=2, columnspan=2, sticky="w")
+        self.radio_both = ttk.Radiobutton(
+            options, text="Beide (exakt + visuell)",
+            variable=self.var_mode, value="both")
+        self.radio_both.grid(row=3, column=4, columnspan=2, sticky="w")
         ttk.Checkbutton(options, text="ENDGÜLTIG löschen (sonst Papierkorb)",
                         variable=self.var_permanent).grid(row=4, column=0, columnspan=2, sticky="w")
 
@@ -170,7 +173,7 @@ class DublettenApp:
         self.tree.heading("size", text="Größe")
         self.tree.heading("modified", text="Geändert")
         self.tree.heading("category", text="Typ")
-        self.tree.column("#0", width=110, stretch=False)
+        self.tree.column("#0", width=420, minwidth=260, stretch=True)
         self.tree.column("mark", width=100, anchor=tk.CENTER, stretch=False)
         self.tree.column("path", width=500)
         self.tree.column("size", width=90, anchor=tk.E, stretch=False)
@@ -191,8 +194,12 @@ class DublettenApp:
         bottom = ttk.Frame(self.paned)
         self.preview_left = self._build_preview_panel(bottom, "Auswahl")
         self.preview_left["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
-        self.preview_right = self._build_thumb_strip(bottom)
+        self.preview_right_container = ttk.Frame(bottom)
+        self.preview_right_container.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.preview_right = self._build_thumb_strip(self.preview_right_container)
         self.preview_right["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.compare_panel = self._build_preview_panel(
+            self.preview_right_container, "Zum Vergleich (Duplikat) · Klick = links anzeigen")
         log_frame = ttk.LabelFrame(bottom, text="Verlauf", padding=4)
         self.log_text = tk.Text(log_frame, height=6, state=tk.DISABLED, wrap="word")
         log_scroll = ttk.Scrollbar(log_frame, command=self.log_text.yview)
@@ -240,6 +247,19 @@ class DublettenApp:
 
     def _show_group_strip(self, group, selected):
         inner = self.preview_right["inner"]
+        others = [e for e in group.entries if e is not selected]
+        if len(others) == 1:
+            self.preview_right["frame"].pack_forget()
+            self.compare_panel["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            self.compare_panel["image"].bind(
+                "<Button-1>", lambda _e, en=others[0]: self._select_strip_entry(en))
+            self._load_preview_async(others[0], "right")
+            self.strip_group = group
+            self.strip_selected = selected
+            self.strip_cells = {}
+            return
+        self.compare_panel["frame"].pack_forget()
+        self.preview_right["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         for child in inner.winfo_children():
             child.destroy()
         self.strip_group = group
@@ -375,13 +395,6 @@ class DublettenApp:
                 data=base64.b64encode(buffer.getvalue()).decode("ascii"))
         label.config(image=panel["photo"], text="")
 
-    def _on_quick_toggle(self):
-        if self.var_quick.get():
-            self.var_visual.set(False)
-            self.check_visual.config(state=tk.DISABLED)
-        else:
-            self.check_visual.config(state=tk.NORMAL)
-
     def _add_path(self):
         path = filedialog.askdirectory(title="Zu durchsuchenden Ordner wählen")
         if path:
@@ -424,15 +437,16 @@ class DublettenApp:
                     "(oder 'Übrige Dateitypen einbeziehen').")
                 return
             include_categories = frozenset(categories)
-        visual_compare = self.var_visual.get() and not self.var_quick.get()
+        mode = self.var_mode.get()
         self.cancel_event.clear()
         options = ScanOptions(
             roots=roots,
             include_categories=include_categories,
             include_hidden=self.var_hidden.get(),
-            visual_compare=visual_compare,
+            visual_compare=mode != "exact",
+            mode=mode,
         )
-        if visual_compare:
+        if mode != "exact":
             self.progress.config(text="Hinweis: Visueller Bildvergleich kann bei "
                                  "vielen Bildern dauern. Für einen schnellen Scan "
                                  "'Schnellsuche' aktivieren.")
@@ -587,6 +601,8 @@ class DublettenApp:
                 side, entry, kind, data = payload
                 if side == "left":
                     self._show_preview(self.preview_left, entry, kind, data)
+                elif side == "right":
+                    self._show_preview(self.compare_panel, entry, kind, data)
             elif tag == "__stripthumb__":
                 entry, data = payload
                 self._handle_strip_thumb(entry, data)
@@ -672,6 +688,9 @@ class DublettenApp:
 
     def _effective_keeper(self, group):
         remaining = [e for e in group.entries if self.manual.get(id(e)) != "delete"]
+        kept = [e for e in remaining if self.manual.get(id(e)) == "keep"]
+        if kept:
+            return kept[0]
         return self.rule.keeper(remaining or group.entries)
 
     def _effective_state(self, group, entry) -> str:
