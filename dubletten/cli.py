@@ -80,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         include_hidden=args.include_hidden,
         min_size=args.min_size,
         visual_compare=not args.quick,
+        mode="exact" if args.quick else "both",
     )
     session = ScanSession(options, log=lambda msg: print(msg, flush=True))
     groups = session.run()

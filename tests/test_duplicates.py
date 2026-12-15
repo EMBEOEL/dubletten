@@ -163,6 +163,94 @@ def test_quick_search_skips_visual_compare(tmp_path):
     assert all(e.digest for e in groups[0].entries)
 
 
+def test_visual_mode_filters_exact_only_groups(tmp_path):
+    data = make_image((90, 200, 60))
+    (tmp_path / "a.png").write_bytes(data)
+    (tmp_path / "kopie.png").write_bytes(data)
+
+    from dubletten.app import ScanOptions, ScanSession
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=True,
+                    mode="visual"),
+        log=lambda *a: None,
+    )
+    assert session.run() == []
+
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=True,
+                    mode="both"),
+        log=lambda *a: None,
+    )
+    groups = session.run()
+    assert len(groups) == 1
+    assert {os.path.basename(e.path) for e in groups[0].entries} == \
+        {"a.png", "kopie.png"}
+
+
+def test_visual_mode_keeps_groups_with_visual_matches(tmp_path):
+    data = make_image((90, 200, 60))
+    (tmp_path / "a.png").write_bytes(data)
+    (tmp_path / "kopie.png").write_bytes(data)
+    (tmp_path / "gedreht.png").write_bytes(make_image((90, 200, 60), rotate=90))
+
+    from dubletten.app import ScanOptions, ScanSession
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=True,
+                    mode="visual"),
+        log=lambda *a: None,
+    )
+    groups = session.run()
+    assert len(groups) == 1
+    paths = {os.path.basename(e.path) for e in groups[0].entries}
+    assert "gedreht.png" in paths
+
+
+def test_both_mode_keeps_exact_and_visual_groups(tmp_path):
+    data = make_image((90, 200, 60))
+    (tmp_path / "a.png").write_bytes(data)
+    (tmp_path / "kopie.png").write_bytes(data)
+    (tmp_path / "gedreht.png").write_bytes(make_image((90, 200, 60), rotate=90))
+
+    from dubletten.app import ScanOptions, ScanSession
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=True,
+                    mode="both"),
+        log=lambda *a: None,
+    )
+    groups = session.run()
+    assert len(groups) == 1
+    paths = {os.path.basename(e.path) for e in groups[0].entries}
+    assert paths == {"a.png", "kopie.png", "gedreht.png"}
+
+
+def test_exact_mode_skips_phashes(tmp_path):
+    data = make_image((90, 200, 60))
+    (tmp_path / "a.png").write_bytes(data)
+    (tmp_path / "gedreht.png").write_bytes(make_image((90, 200, 60), rotate=90))
+
+    from dubletten.app import ScanOptions, ScanSession
+    session = ScanSession(
+        ScanOptions(roots=[str(tmp_path)],
+                    include_categories=frozenset({"image"}),
+                    visual_compare=True,
+                    mode="exact"),
+        log=lambda *a: None,
+    )
+    groups = session.run()
+    assert groups == []
+    from dubletten.scanner_local import scan_local
+    entries = scan_local([str(tmp_path)], log=lambda *a: None)
+    assert all(e.phashes is None for e in entries)
+
+
 def test_session_stop_returns_partial_groups(tmp_path, monkeypatch):
     from dubletten import app as app_module
     monkeypatch.setattr(app_module, "HASH_WORKERS", 1)

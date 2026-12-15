@@ -23,6 +23,7 @@ class ScanOptions:
     include_hidden: bool = False
     min_size: int = 0
     visual_compare: bool = True
+    mode: str = "both"
 
 
 class ScanSession:
@@ -73,7 +74,10 @@ class ScanSession:
             self.log("Abgebrochen: Werte die bisher geprüften Dateien aus ...")
         filecache.update(cache, entries)
         filecache.save(cache)
-        return build_groups(entries, log=self.log)
+        groups = build_groups(entries, log=self.log)
+        if self.options.mode == "visual":
+            groups = [g for g in groups if not _exact_only(g)]
+        return groups
 
     def _hash_parallel(self, entries: list[FileEntry]) -> None:
         if not entries:
@@ -112,7 +116,7 @@ class ScanSession:
             self.progress(phase, current, total)
 
     def _compute_phashes(self, entries: list[FileEntry]) -> None:
-        if not self.options.visual_compare:
+        if not self.options.visual_compare or self.options.mode == "exact":
             return
         targets = [e for e in entries
                    if e.is_image and (not e.phashes
@@ -157,6 +161,11 @@ class ScanSession:
                     future.cancel()
                 raise
         self.log("Bild-Hashes abgeschlossen.")
+
+
+def _exact_only(group) -> bool:
+    digests = [e.digest for e in group.entries]
+    return all(digests) and len(set(digests)) == 1
 
 
 def dhash_variants_bytes(data: bytes):
