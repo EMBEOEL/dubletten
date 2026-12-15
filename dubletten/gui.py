@@ -49,6 +49,11 @@ class DublettenApp:
         root.title(f"Dubletten-Finder · Version {self.version}")
         self._build_ui()
         self.progress.config(text=f"Bereit. Version {self.version}")
+        if os.environ.pop("DUBLETTEN_AFTER_UPDATE", None):
+            self.progress.config(
+                text=f"Update abgeschlossen – Version {self.version} ist aktiv.")
+            self._append_log(f"Neustart nach Update erfolgreich: "
+                             f"Version {self.version} läuft.")
         root.after(100, self._poll_log)
         root.after(1500, self._startup_update_check)
 
@@ -280,6 +285,19 @@ class DublettenApp:
         self.last_preview_entry = entry
         self._load_preview_async(entry, "left")
         self._show_group_strip(self.strip_group, entry)
+        item = self._tree_item_for_entry(entry)
+        if item is not None:
+            self.tree.selection_set(item)
+            self.tree.focus(item)
+            self.tree.see(item)
+
+    def _tree_item_for_entry(self, entry):
+        for gid in self.tree.get_children():
+            for child in self.tree.get_children(gid):
+                values = self.tree.item(child, "values")
+                if len(values) > 1 and values[1] == entry.path:
+                    return child
+        return None
 
     def _load_strip_thumb(self, entry):
         cached = self.thumb_cache.get(id(entry))
@@ -507,6 +525,7 @@ class DublettenApp:
             os.chdir(updater.REPO_DIR)
         except Exception:
             pass
+        os.environ["DUBLETTEN_AFTER_UPDATE"] = "1"
         os.execv(sys.executable, [sys.executable, "-m", "dubletten"])
 
     def _stop_scan(self):
@@ -609,8 +628,11 @@ class DublettenApp:
         self.marked = {}
         for number, group in enumerate(groups, 1):
             manual_count = sum(1 for e in group.entries if self.manual.get(id(e)))
+            digests = {e.digest for e in group.entries if e.digest}
+            exact_group = len(digests) == 1 and all(e.digest for e in group.entries)
             label = (f"Gruppe {number} · {len(group.entries)} Dateien · "
                      f"{format_size(group.wasted_size)} doppelt"
+                     + ("" if exact_group else " · visuell erkannt")
                      + ("" if group.verified else " · (unverifiziert)")
                      + (f" · manuell korrigiert ({manual_count})" if manual_count else "")
                      + (" · ✓ geprüft" if id(group) in self.approved else ""))
@@ -640,6 +662,12 @@ class DublettenApp:
             if open_state.get(i):
                 self.tree.item(gid, open=True)
         self.tree.yview_moveto(scroll[0])
+        if self.strip_selected is not None:
+            item = self._tree_item_for_entry(self.strip_selected)
+            if item is not None:
+                self.tree.selection_set(item)
+                self.tree.focus(item)
+                self.tree.see(item)
         self._set_scanning(False)
 
     def _effective_keeper(self, group):

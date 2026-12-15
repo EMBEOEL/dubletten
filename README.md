@@ -43,7 +43,12 @@ durchgeht, markiert jede bearbeitete Gruppe als geprüft – **Doppelklick auf d
 Gruppenkopf** oder Rechtsklick → *Als geprüft freigeben* (im Kopf steht dann
 „✓ geprüft"). Der Button **„Nur geprüfte löschen"** entfernt ausschließlich
 die Löschen-Markierungen in freigegebenen Gruppen; alles andere bleibt
-unberührt. Eine Regel markiert automatisch vor:
+unberührt.
+
+**Gruppenkopf-Info:** Jeder Gruppenkopf verrät, wie die Gruppe entstand:
+Ohne Zusatz = **exakt** (byte-identischer Inhalt), mit „visuell erkannt" =
+ähnliche Kopien über den Bildvergleich. Wer nur exakte Duplikate will,
+aktiviert „Schnellsuche (nur exakte Duplikate)". Eine Regel markiert automatisch vor:
 **neueste oder älteste Datei behalten** und optional **Dateien in einem
 bevorzugten Ordner**. Standardmäßig wird **nur in den Papierkorb** verschoben –
 nichts geht unwiderruflich verloren, es sei denn, Sie wählen ausdrücklich
