@@ -196,10 +196,12 @@ class DublettenApp:
         self.preview_left["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
         self.preview_right_container = ttk.Frame(bottom)
         self.preview_right_container.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.preview_right = self._build_thumb_strip(self.preview_right_container)
-        self.preview_right["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.compare_panel = self._build_preview_panel(
-            self.preview_right_container, "Zum Vergleich (Duplikat) · Klick = links anzeigen")
+            self.preview_right_container,
+            "Vergleich · Klick auf ein Bild in der Leiste zeigt es hier")
+        self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        self.preview_right = self._build_thumb_strip(self.preview_right_container)
+        self.preview_right["frame"].pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
         log_frame = ttk.LabelFrame(bottom, text="Verlauf", padding=4)
         self.log_text = tk.Text(log_frame, height=6, state=tk.DISABLED, wrap="word")
         log_scroll = ttk.Scrollbar(log_frame, command=self.log_text.yview)
@@ -210,14 +212,15 @@ class DublettenApp:
         self.paned.add(bottom, weight=3)
 
         self.last_preview_entry = None
+        self.compare_entry = None
 
     def _build_thumb_strip(self, parent):
         frame = ttk.LabelFrame(
             parent,
-            text="Weitere Bilder der Gruppe · Klick = links anzeigen · "
+            text="Weitere Bilder der Gruppe · Klick = rechts vergleichen · "
                  "Doppelklick = behalten/löschen",
             padding=4)
-        canvas = tk.Canvas(frame, width=430, highlightthickness=0)
+        canvas = tk.Canvas(frame, width=430, height=160, highlightthickness=0)
         scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=canvas.yview)
         inner = ttk.Frame(canvas)
         inner.bind("<Configure>",
@@ -241,27 +244,32 @@ class DublettenApp:
 
         canvas.bind("<Enter>", bind_wheel)
         canvas.bind("<Leave>", unbind_wheel)
-        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        canvas.pack(side=tk.LEFT, fill=tk.X, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         return {"frame": frame, "canvas": canvas, "inner": inner}
 
     def _show_group_strip(self, group, selected):
         inner = self.preview_right["inner"]
         others = [e for e in group.entries if e is not selected]
-        if len(others) == 1:
-            self.preview_right["frame"].pack_forget()
-            self.compare_panel["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-            self.compare_panel["image"].bind(
-                "<Button-1>", lambda _e, en=others[0]: self._select_strip_entry(en))
-            self._load_preview_async(others[0], "right")
-            self.strip_group = group
-            self.strip_selected = selected
-            self.strip_cells = {}
-            return
+        self.strip_group = group
+        self.strip_selected = selected
+        self.strip_cells = {}
         self.compare_panel["frame"].pack_forget()
-        self.preview_right["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.preview_right["frame"].pack_forget()
+        if len(others) == 1:
+            self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+            self._show_compare(others[0])
+            return
+        self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        self.preview_right["frame"].pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
         for child in inner.winfo_children():
             child.destroy()
+        candidates = [e for e in others if self._effective_state(group, e) == "delete"]
+        compare_entry = self.compare_entry
+        if (compare_entry is selected
+                or not any(compare_entry is e for e in group.entries)):
+            compare_entry = candidates[0] if candidates else others[0]
+        self._show_compare(compare_entry)
         self.strip_group = group
         self.strip_selected = selected
         self.strip_cells = {}
@@ -299,17 +307,29 @@ class DublettenApp:
                              lambda _e, en=entry: self._on_double_click(None, entry=en))
             self.strip_cells[id(entry)] = image_label
 
-    def _select_strip_entry(self, entry):
+    def _show_compare(self, entry):
+        self.compare_entry = entry
+        self.compare_panel["image"].bind(
+            "<Button-1>", lambda _e, en=entry: self._promote_compare(en))
+        self._load_preview_async(entry, "right")
+
+    def _promote_compare(self, entry):
         if self.strip_group is None:
             return
         self.last_preview_entry = entry
-        self._load_preview_async(entry, "left")
-        self._show_group_strip(self.strip_group, entry)
         item = self._tree_item_for_entry(entry)
         if item is not None:
             self.tree.selection_set(item)
             self.tree.focus(item)
             self.tree.see(item)
+        else:
+            self._load_preview_async(entry, "left")
+            self._show_group_strip(self.strip_group, entry)
+
+    def _select_strip_entry(self, entry):
+        if self.strip_group is None:
+            return
+        self._show_compare(entry)
 
     def _tree_item_for_entry(self, entry):
         for gid in self.tree.get_children():
@@ -328,10 +348,11 @@ class DublettenApp:
             try:
                 from PIL import Image, ImageOps
                 with Image.open(entry.ident) as img:
+                    img.draft("RGB", (120, 120))
                     img = ImageOps.exif_transpose(img)
                     img.thumbnail((120, 120))
                     buffer = io.BytesIO()
-                    img.convert("RGB").save(buffer, "PNG")
+                    img.convert("RGB").save(buffer, "JPEG", quality=85)
                     data = buffer.getvalue()
             except Exception:
                 data = None
@@ -842,10 +863,11 @@ class DublettenApp:
             try:
                 from PIL import Image, ImageOps
                 with Image.open(entry.ident) as img:
+                    img.draft("RGB", (800, 800))
                     img = ImageOps.exif_transpose(img)
                     img.thumbnail((1000, 1000))
                     buffer = io.BytesIO()
-                    img.convert("RGB").save(buffer, "PNG")
+                    img.convert("RGB").save(buffer, "JPEG", quality=85)
                     kind, payload = "image", buffer.getvalue()
             except Exception as exc:
                 kind, payload = "none", None

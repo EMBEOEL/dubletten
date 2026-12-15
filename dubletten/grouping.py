@@ -118,10 +118,12 @@ def build_groups(
     content_hash=lambda entry: entry.digest,
     threshold: int = PHASH_THRESHOLD,
     log=print,
+    visual: bool = True,
 ) -> list[DuplicateGroup]:
     uf = _UnionFind(len(entries))
     _exact_pass(entries, uf, content_hash, log)
-    _perceptual_pass(entries, uf, threshold, log)
+    if visual:
+        _perceptual_pass(entries, uf, threshold, log)
 
     components: dict[int, list[int]] = defaultdict(list)
     for idx in range(len(entries)):
