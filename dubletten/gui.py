@@ -192,13 +192,17 @@ class DublettenApp:
         self.paned.add(tree_frame, weight=2)
 
         bottom = ttk.Frame(self.paned)
-        self.preview_left = self._build_preview_panel(bottom, "Auswahl")
+        self.preview_left = self._build_preview_panel(
+            bottom, "Auswahl · Klick = Originalgröße")
         self.preview_left["frame"].pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
+        self.preview_left["image"].bind(
+            "<Button-1>",
+            lambda _e: self._open_full_size(self.preview_left.get("entry")))
         self.preview_right_container = ttk.Frame(bottom)
         self.preview_right_container.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.compare_panel = self._build_preview_panel(
             self.preview_right_container,
-            "Vergleich · Klick auf ein Bild in der Leiste zeigt es hier")
+            "Vergleich · Klick = übernehmen, Doppelklick = Originalgröße")
         self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self.preview_right = self._build_thumb_strip(self.preview_right_container)
         self.preview_right["frame"].pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
@@ -213,6 +217,74 @@ class DublettenApp:
 
         self.last_preview_entry = None
         self.compare_entry = None
+        self._full_windows = {}
+
+    def _open_full_size(self, entry):
+        if entry is None or not entry.is_image:
+            return
+        window = self._full_windows.get(entry.path)
+        if window is not None and window.winfo_exists():
+            window.lift()
+            return
+        self.progress.config(
+            text=f"Lade Originalgröße: {os.path.basename(entry.path)} ...")
+
+        def worker():
+            try:
+                from PIL import Image, ImageOps
+                with Image.open(entry.ident) as img:
+                    img = ImageOps.exif_transpose(img)
+                    buffer = io.BytesIO()
+                    img.convert("RGB").save(buffer, "JPEG", quality=90)
+                    data = buffer.getvalue()
+            except Exception as exc:
+                self.log_queue.put(
+                    f"Originalgröße fehlgeschlagen "
+                    f"({os.path.basename(entry.path)}): {exc}")
+                return
+            self.log_queue.put(("__fullsize__", (entry, data)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _handle_full_size(self, entry, data):
+        from PIL import Image, ImageTk
+        if str(self.progress["text"]).startswith("Lade Originalgröße"):
+            self.progress.config(text="")
+        window = tk.Toplevel(self.root)
+        window.title(f"Originalgröße · {entry.path}")
+        window.geometry("960x680")
+        canvas = tk.Canvas(window, width=940, height=620,
+                           highlightthickness=0, background="#2b2b2b")
+        hbar = ttk.Scrollbar(window, orient=tk.HORIZONTAL, command=canvas.xview)
+        vbar = ttk.Scrollbar(window, orient=tk.VERTICAL, command=canvas.yview)
+        canvas.configure(xscrollcommand=hbar.set, yscrollcommand=vbar.set)
+        photo = ImageTk.PhotoImage(Image.open(io.BytesIO(data)))
+        canvas.create_image(0, 0, image=photo, anchor="nw")
+        canvas.configure(scrollregion=(0, 0, photo.width(), photo.height()))
+        canvas.image = photo
+        canvas.grid(row=0, column=0, sticky="nsew")
+        vbar.grid(row=0, column=1, sticky="ns")
+        hbar.grid(row=1, column=0, sticky="ew")
+        window.rowconfigure(0, weight=1)
+        window.columnconfigure(0, weight=1)
+        ttk.Label(window, text=f"{photo.width()} × {photo.height()} Pixel · "
+                  f"Mausrad scrollt, Fensterrand zieht das Bild größer").grid(
+            row=2, column=0, columnspan=2, sticky="w", padx=6, pady=2)
+
+        def on_wheel(event):
+            delta = -1 if getattr(event, "num", None) == 4 or event.delta > 0 else 1
+            canvas.yview_scroll(delta, "units")
+
+        canvas.bind("<Button-4>", on_wheel)
+        canvas.bind("<Button-5>", on_wheel)
+        canvas.bind("<MouseWheel>", on_wheel)
+
+        def on_close():
+            self._full_windows.pop(entry.path, None)
+            window.destroy()
+
+        window.protocol("WM_DELETE_WINDOW", on_close)
+        self._full_windows[entry.path] = window
 
     def _build_thumb_strip(self, parent):
         frame = ttk.LabelFrame(
@@ -380,9 +452,12 @@ class DublettenApp:
         caption.pack(fill=tk.X)
         text = tk.Text(frame, height=4, wrap="word", state=tk.DISABLED)
         panel = {"frame": frame, "image": image_label, "caption": caption,
-                 "text": text, "photo": None, "pil": None, "fit_job": None}
+                 "text": text, "photo": None, "pil": None, "fit_job": None,
+                 "entry": None}
         image_label.bind("<Configure>",
                          lambda _event, p=panel: self._schedule_fit(p))
+        image_label.bind("<Double-Button-1>",
+                         lambda _event, p=panel: self._open_full_size(p.get("entry")))
         return panel
 
     def _schedule_fit(self, panel):
@@ -568,7 +643,7 @@ class DublettenApp:
             return
         self.cancel_event.set()
         self.stop_button.config(state=tk.DISABLED, text="Wird abgebrochen ...")
-        self.progress.config(text="Wird abgebrochen – werte bisher Gefundenes aus ...")
+        self.progress.config(text="Wird abgebrochen ...")
 
     def _scan_worker(self, options: ScanOptions):
         session = ScanSession(
@@ -627,6 +702,9 @@ class DublettenApp:
             elif tag == "__stripthumb__":
                 entry, data = payload
                 self._handle_strip_thumb(entry, data)
+            elif tag == "__fullsize__":
+                entry, data = payload
+                self._handle_full_size(entry, data)
             elif tag == "__progress__":
                 self._progress_update(*payload)
             elif tag == "__update_check__":
@@ -884,6 +962,7 @@ class DublettenApp:
         self.log_queue.put(("__preview__", (side, entry, kind, payload)))
 
     def _show_preview(self, panel, entry, kind, data):
+        panel["entry"] = entry
         caption = (f"{os.path.basename(entry.path)} · {format_size(entry.size)} · "
                    f"{entry.modified:%Y-%m-%d %H:%M}")
         panel["caption"].config(text=caption)
@@ -992,7 +1071,9 @@ class DublettenApp:
             + ("\n…" if len(planned) > 15 else ""),
         ):
             return
+        self.cancel_event.clear()
         self._set_scanning(True)
+        self.stop_button.config(text="Löschvorgang abbrechen")
         self.progress.config(text="Löschen läuft ...")
         threading.Thread(
             target=self._delete_worker,
@@ -1001,9 +1082,18 @@ class DublettenApp:
         ).start()
 
     def _delete_worker(self, planned, permanent):
-        ok, failed = execute_deletion(planned, permanent=permanent,
-                                      log=lambda msg: self.log_queue.put(msg))
-        self.log_queue.put(f"Gelöscht: {ok}, fehlgeschlagen: {failed}")
+        ok, failed = execute_deletion(
+            planned, permanent=permanent,
+            log=lambda msg: self.log_queue.put(msg),
+            progress=lambda phase, cur, total:
+                self.log_queue.put(("__progress__", (phase, cur, total))),
+            should_stop=self.cancel_event.is_set,
+        )
+        if self.cancel_event.is_set():
+            self.log_queue.put(f"Löschvorgang abgebrochen – {ok} Dateien gelöscht, "
+                               f"{failed} fehlgeschlagen.")
+        else:
+            self.log_queue.put(f"Gelöscht: {ok}, fehlgeschlagen: {failed}")
         try:
             groups = self._rescan_after_delete()
             self.log_queue.put(("__groups__", groups))

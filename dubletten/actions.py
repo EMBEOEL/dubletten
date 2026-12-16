@@ -22,16 +22,22 @@ def plan_deletion(marked: dict[int, object], permanent: bool, dry_run: bool, log
     return planned
 
 
-def execute_deletion(planned: list, permanent: bool, log=print) -> tuple[int, int]:
+def execute_deletion(planned: list, permanent: bool, log=print,
+                     progress=None, should_stop=None) -> tuple[int, int]:
     ok = 0
     failed = 0
-    for entry in planned:
+    total = len(planned)
+    for index, entry in enumerate(planned, 1):
+        if should_stop is not None and should_stop():
+            break
         try:
             entry.delete(permanent=permanent)
             ok += 1
         except Exception as exc:
             failed += 1
             log(f"Fehler bei {entry.path}: {exc}")
+        if progress is not None:
+            progress("Löschen", index, total)
     return ok, failed
 
 
