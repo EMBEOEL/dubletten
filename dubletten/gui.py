@@ -219,6 +219,9 @@ class DublettenApp:
         self.compare_entry = None
         self._full_windows = {}
 
+    FULL_SIZE_MAX_PIXELS = 3500
+    FULL_SIZE_MAX_WINDOWS = 2
+
     def _open_full_size(self, entry):
         if entry is None or not entry.is_image:
             return
@@ -226,6 +229,13 @@ class DublettenApp:
         if window is not None and window.winfo_exists():
             window.lift()
             return
+        while len(self._full_windows) >= self.FULL_SIZE_MAX_WINDOWS:
+            oldest_path, oldest_window = next(iter(self._full_windows.items()))
+            self._full_windows.pop(oldest_path, None)
+            try:
+                oldest_window.destroy()
+            except Exception:
+                pass
         self.progress.config(
             text=f"Lade Originalgröße: {os.path.basename(entry.path)} ...")
 
@@ -233,7 +243,14 @@ class DublettenApp:
             try:
                 from PIL import Image, ImageOps
                 with Image.open(entry.ident) as img:
+                    img.draft("RGB", (self.FULL_SIZE_MAX_PIXELS,
+                                      self.FULL_SIZE_MAX_PIXELS))
                     img = ImageOps.exif_transpose(img)
+                    original = img.size
+                    reduced = max(img.size) > self.FULL_SIZE_MAX_PIXELS
+                    if reduced:
+                        img.thumbnail((self.FULL_SIZE_MAX_PIXELS,
+                                       self.FULL_SIZE_MAX_PIXELS))
                     buffer = io.BytesIO()
                     img.convert("RGB").save(buffer, "JPEG", quality=90)
                     data = buffer.getvalue()
@@ -242,11 +259,11 @@ class DublettenApp:
                     f"Originalgröße fehlgeschlagen "
                     f"({os.path.basename(entry.path)}): {exc}")
                 return
-            self.log_queue.put(("__fullsize__", (entry, data)))
+            self.log_queue.put(("__fullsize__", (entry, data, original, reduced)))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _handle_full_size(self, entry, data):
+    def _handle_full_size(self, entry, data, original, reduced):
         from PIL import Image, ImageTk
         if str(self.progress["text"]).startswith("Lade Originalgröße"):
             self.progress.config(text="")
@@ -258,7 +275,14 @@ class DublettenApp:
         hbar = ttk.Scrollbar(window, orient=tk.HORIZONTAL, command=canvas.xview)
         vbar = ttk.Scrollbar(window, orient=tk.VERTICAL, command=canvas.yview)
         canvas.configure(xscrollcommand=hbar.set, yscrollcommand=vbar.set)
-        photo = ImageTk.PhotoImage(Image.open(io.BytesIO(data)))
+        try:
+            photo = ImageTk.PhotoImage(Image.open(io.BytesIO(data)))
+        except Exception as exc:
+            window.destroy()
+            self.log_queue.put(
+                f"Originalgröße fehlgeschlagen "
+                f"({os.path.basename(entry.path)}): {exc}")
+            return
         canvas.create_image(0, 0, image=photo, anchor="nw")
         canvas.configure(scrollregion=(0, 0, photo.width(), photo.height()))
         canvas.image = photo
@@ -267,8 +291,14 @@ class DublettenApp:
         hbar.grid(row=1, column=0, sticky="ew")
         window.rowconfigure(0, weight=1)
         window.columnconfigure(0, weight=1)
-        ttk.Label(window, text=f"{photo.width()} × {photo.height()} Pixel · "
-                  f"Mausrad scrollt, Fensterrand zieht das Bild größer").grid(
+        size_text = (f"{photo.width()} × {photo.height()} Pixel "
+                     f"(Original: {original[0]} × {original[1]}, "
+                     "für den Speicher verkleinert)"
+                     if reduced else
+                     f"{photo.width()} × {photo.height()} Pixel · Originalgröße")
+        ttk.Label(window, text=f"{size_text} · "
+                  "Mausrad scrollt, max. 2 Fenster (das älteste schließt "
+                  "automatisch)").grid(
             row=2, column=0, columnspan=2, sticky="w", padx=6, pady=2)
 
         def on_wheel(event):
@@ -703,8 +733,8 @@ class DublettenApp:
                 entry, data = payload
                 self._handle_strip_thumb(entry, data)
             elif tag == "__fullsize__":
-                entry, data = payload
-                self._handle_full_size(entry, data)
+                entry, data, original, reduced = payload
+                self._handle_full_size(entry, data, original, reduced)
             elif tag == "__progress__":
                 self._progress_update(*payload)
             elif tag == "__update_check__":
