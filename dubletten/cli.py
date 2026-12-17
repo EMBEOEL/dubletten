@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     if answer not in ("ja", "j", "y", "yes"):
         print("Abgebrochen, nichts gelöscht.")
         return 0
-    ok, failed = execute_deletion(planned, permanent=args.permanent, log=print)
+    ok, failed, _deleted = execute_deletion(planned, permanent=args.permanent, log=print)
     print(f"Fertig: {ok} gelöscht, {failed} fehlgeschlagen.")
     return 0 if failed == 0 else 1
 

@@ -54,3 +54,14 @@ def test_mode_radios_exist_and_are_referenced():
     assert 'value="visual"' in source
     assert 'value="both"' in source
     assert "var_mode = tk.StringVar" in source
+
+
+def test_delete_worker_posts_groups_with_cancelled_flag():
+    source = GUI_PATH.read_text(encoding="utf-8")
+    assert '("__groups__", (groups, cancelled))' in source
+    assert '("__groups__", groups)' not in source
+
+
+def test_groups_handler_tolerates_bare_list_payload():
+    source = GUI_PATH.read_text(encoding="utf-8")
+    assert "isinstance(payload, tuple) and len(payload) == 2" in source

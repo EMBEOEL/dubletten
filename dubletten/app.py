@@ -72,6 +72,7 @@ class ScanSession:
         except ScanCancelled:
             self.cancelled = True
             self.log("Abgebrochen: Werte die bisher geprüften Dateien aus ...")
+        self.log("Speichere den Prüfsummen-Cache ...")
         filecache.update(cache, entries)
         filecache.save(cache)
         visual = self.options.mode != "exact"

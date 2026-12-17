@@ -16,11 +16,12 @@ def test_execute_deletion_reports_progress(tmp_path):
     entries = [make_entry(tmp_path, f"f{i}.txt") for i in range(5)]
     seen = []
 
-    ok, failed = execute_deletion(
+    ok, failed, deleted = execute_deletion(
         entries, permanent=True,
         progress=lambda phase, cur, total: seen.append((phase, cur, total)))
 
     assert (ok, failed) == (5, 0)
+    assert deleted == entries
     assert seen[0] == ("Löschen", 1, 5)
     assert seen[-1] == ("Löschen", 5, 5)
     assert [c for _p, c, _t in seen] == [1, 2, 3, 4, 5]
@@ -35,9 +36,10 @@ def test_execute_deletion_cancel_stops_early(tmp_path):
         calls["n"] += 1
         return calls["n"] > 3
 
-    ok, failed = execute_deletion(
+    ok, failed, deleted = execute_deletion(
         entries, permanent=True, should_stop=should_stop)
 
     assert ok < 10
+    assert len(deleted) == ok
     remaining = sum(1 for e in entries if os.path.exists(e.ident))
     assert remaining == 10 - ok
