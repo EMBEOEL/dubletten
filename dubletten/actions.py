@@ -23,9 +23,10 @@ def plan_deletion(marked: dict[int, object], permanent: bool, dry_run: bool, log
 
 
 def execute_deletion(planned: list, permanent: bool, log=print,
-                     progress=None, should_stop=None) -> tuple[int, int]:
+                     progress=None, should_stop=None) -> tuple[int, int, list]:
     ok = 0
     failed = 0
+    deleted = []
     total = len(planned)
     for index, entry in enumerate(planned, 1):
         if should_stop is not None and should_stop():
@@ -33,12 +34,13 @@ def execute_deletion(planned: list, permanent: bool, log=print,
         try:
             entry.delete(permanent=permanent)
             ok += 1
+            deleted.append(entry)
         except Exception as exc:
             failed += 1
             log(f"Fehler bei {entry.path}: {exc}")
         if progress is not None:
             progress("Löschen", index, total)
-    return ok, failed
+    return ok, failed, deleted
 
 
 def _fmt(num: float) -> str:

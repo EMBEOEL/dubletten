@@ -708,7 +708,11 @@ class DublettenApp:
         if isinstance(message, tuple):
             tag, payload = message
             if tag == "__groups__":
-                groups, cancelled = payload
+                if isinstance(payload, tuple) and len(payload) == 2 \
+                        and isinstance(payload[1], bool):
+                    groups, cancelled = payload
+                else:
+                    groups, cancelled = payload, False
                 self._show_results(groups)
                 self._set_scanning(False)
                 self._progress_reset()
@@ -781,7 +785,8 @@ class DublettenApp:
                      + ("" if group.verified else " · (unverifiziert)")
                      + (f" · manuell korrigiert ({manual_count})" if manual_count else "")
                      + (" · ✓ geprüft" if id(group) in self.approved else ""))
-            group_id = self.tree.insert("", tk.END, open=True, text=label)
+            group_id = self.tree.insert("", tk.END, open=number <= 100,
+                                        text=label)
             delete_ids = {id(e) for e in group.entries
                           if self._effective_state(group, e) == "delete"}
             for entry in group.entries:
@@ -804,7 +809,7 @@ class DublettenApp:
                     tags=(tag,),
                 )
         for i, gid in enumerate(self.tree.get_children()):
-            if open_state.get(i):
+            if i < 100 and open_state.get(i):
                 self.tree.item(gid, open=True)
         self.tree.yview_moveto(scroll[0])
         if self.strip_selected is not None:
@@ -1112,31 +1117,33 @@ class DublettenApp:
         ).start()
 
     def _delete_worker(self, planned, permanent):
-        ok, failed = execute_deletion(
+        ok, failed, deleted = execute_deletion(
             planned, permanent=permanent,
             log=lambda msg: self.log_queue.put(msg),
             progress=lambda phase, cur, total:
                 self.log_queue.put(("__progress__", (phase, cur, total))),
             should_stop=self.cancel_event.is_set,
         )
-        if self.cancel_event.is_set():
+        cancelled = self.cancel_event.is_set()
+        if cancelled:
             self.log_queue.put(f"Löschvorgang abgebrochen – {ok} Dateien gelöscht, "
                                f"{failed} fehlgeschlagen.")
         else:
             self.log_queue.put(f"Gelöscht: {ok}, fehlgeschlagen: {failed}")
         try:
-            groups = self._rescan_after_delete()
-            self.log_queue.put(("__groups__", groups))
+            groups = self._rescan_after_delete(deleted)
+            self.log_queue.put(("__groups__", (groups, cancelled)))
         except Exception as exc:
             self.log_queue.put(f"FEHLER beim Neu-Einlesen: {exc}")
             self.log_queue.put(("__error__", None))
 
-    def _rescan_after_delete(self):
+    def _rescan_after_delete(self, deleted):
+        deleted_ids = {id(e) for e in deleted}
         self.manual = {}
         self.approved = set()
         remaining = []
         for group in self.groups:
-            kept = [e for e in group.entries if id(e) not in self.marked]
+            kept = [e for e in group.entries if id(e) not in deleted_ids]
             if len(kept) >= 2:
                 remaining.append(type(group)(entries=kept, verified=group.verified))
         return remaining
