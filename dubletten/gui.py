@@ -203,6 +203,10 @@ class DublettenApp:
         self.compare_panel = self._build_preview_panel(
             self.preview_right_container,
             "Vergleich · Klick = übernehmen, Doppelklick = Originalgröße")
+        self.compare_back_button = ttk.Button(
+            self.compare_panel["frame"], text="◀ Zurück zur Bildauswahl",
+            command=self._show_strip_view)
+        self.compare_back_button.pack_forget()
         self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self.preview_right = self._build_thumb_strip(self.preview_right_container)
         self.preview_right["frame"].pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
@@ -358,23 +362,14 @@ class DublettenApp:
         self.strip_cells = {}
         self.compare_panel["frame"].pack_forget()
         self.preview_right["frame"].pack_forget()
+        self.compare_back_button.pack_forget()
         if len(others) == 1:
             self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
             self._show_compare(others[0])
             return
-        self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self.preview_right["frame"].pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
         for child in inner.winfo_children():
             child.destroy()
-        candidates = [e for e in others if self._effective_state(group, e) == "delete"]
-        compare_entry = self.compare_entry
-        if (compare_entry is selected
-                or not any(compare_entry is e for e in group.entries)):
-            compare_entry = candidates[0] if candidates else others[0]
-        self._show_compare(compare_entry)
-        self.strip_group = group
-        self.strip_selected = selected
-        self.strip_cells = {}
         columns = 3
         for index, entry in enumerate(group.entries):
             if entry is selected:
@@ -428,9 +423,18 @@ class DublettenApp:
             self._load_preview_async(entry, "left")
             self._show_group_strip(self.strip_group, entry)
 
+    def _show_strip_view(self):
+        self.compare_panel["frame"].pack_forget()
+        self.compare_back_button.pack_forget()
+        if self.strip_group is not None and len(self.strip_group.entries) > 2:
+            self.preview_right["frame"].pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
+
     def _select_strip_entry(self, entry):
         if self.strip_group is None:
             return
+        self.preview_right["frame"].pack_forget()
+        self.compare_panel["frame"].pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        self.compare_back_button.pack(side=tk.BOTTOM, fill=tk.X, pady=(4, 0))
         self._show_compare(entry)
 
     def _tree_item_for_entry(self, entry):
@@ -1009,7 +1013,7 @@ class DublettenApp:
             try:
                 from PIL import Image
                 panel["pil"] = Image.open(io.BytesIO(data))
-                self._fit_image(panel)
+                self._schedule_fit(panel)
                 return
             except Exception:
                 pass
