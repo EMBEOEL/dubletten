@@ -65,3 +65,10 @@ def test_delete_worker_posts_groups_with_cancelled_flag():
 def test_groups_handler_tolerates_bare_list_payload():
     source = GUI_PATH.read_text(encoding="utf-8")
     assert "isinstance(payload, tuple) and len(payload) == 2" in source
+
+
+def test_compare_view_toggles_between_strip_and_full_size():
+    source = GUI_PATH.read_text(encoding="utf-8")
+    assert "compare_back_button" in source
+    assert "_show_strip_view" in source
+    assert 'command=self._show_strip_view' in source
